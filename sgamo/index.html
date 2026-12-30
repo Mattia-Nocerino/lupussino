@@ -30,11 +30,10 @@ button:focus-visible,input:focus-visible{outline:4px solid #fff;outline-offset:2
 .sy{position:absolute;padding:0;min-height:0;background:none;border-radius:50%;transform:translate(-50%,-50%);touch-action:none}
 .sy svg{display:block;width:100%;height:100%;overflow:visible;pointer-events:none}
 .sy.hit{box-shadow:0 0 0 5px var(--c,var(--ok));background:color-mix(in srgb,var(--c,var(--ok)) 35%,transparent)}
-.dim .sy:not(.hit){opacity:.22}
-.tile.no{animation:no .3s}.lock .sy{opacity:.35}
-.tile.in{animation:in .22s ease-out}
-@keyframes no{25%{transform:translateX(-9px)}75%{transform:translateX(9px)}}
-@keyframes in{from{transform:scale(.85) rotate(-4deg)}}
+.sy img{position:absolute;left:-3.85%;top:-3.85%;width:107.7%;height:107.7%;pointer-events:none}
+#board .tile::after{content:"";position:absolute;inset:11px;border-radius:7%;background:rgba(255,253,245,var(--v,0));pointer-events:none}
+#board .sy.hit{z-index:1}
+.tile.no{box-shadow:inset 0 0 0 5px #fffdf5,inset 0 0 0 10px #ec4330,0 6px 0 var(--deep)}
 
 /* inizio */
 #home{display:grid;align-content:center;justify-items:center;gap:16px;text-align:center}
@@ -66,7 +65,7 @@ input{width:100%;height:50px;border:0;border-radius:12px;background:#fff;color:v
 .pl{display:flex;align-items:center;gap:8px;background:var(--deep);border-radius:14px;padding:6px 12px;position:relative;overflow:hidden}
 .pl .nm{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;flex:1;font-weight:800;font-size:15px}
 .pl .big{font-size:28px}
-.pl i{position:absolute;left:0;bottom:0;height:5px;width:0;background:var(--c);transition:width .3s}
+.pl i{position:absolute;left:0;bottom:0;height:5px;width:0;background:var(--c)}
 #pm{--c:var(--me)}#pf{--c:var(--foe)}#pf{flex-direction:row-reverse;text-align:right}#pf i{left:auto;right:0}
 .pl .big{color:var(--c)}
 #quit{width:44px;min-height:44px;padding:0;font-size:20px}
@@ -192,8 +191,16 @@ function pair(seed,r){
   return{top,low,same:top.sy.find(x=>low.sy.includes(x))};
 }
 function draw(el,cd,tag='button'){
-  el.innerHTML=cd.sy.map((s,i)=>{const q=cd.pos[i];return`<${tag} class="sy" data-s="${s}" ${tag=='button'?`aria-label="${SYM[s][0]}"`:''} style="left:${q.x}%;top:${q.y}%;width:${q.r*2}%;height:${q.r*2}%"><div style="transform:rotate(${cd.rot[i]}deg)">${svg(s)}</div></${tag}>`}).join('');
+  const own=tag=='button';
+  el.innerHTML=cd.sy.map((s,i)=>{const q=cd.pos[i];return`<${tag} class="sy" data-s="${s}" ${tag=='button'?`aria-label="${SYM[s][0]}"`:''} style="left:${q.x}%;top:${q.y}%;width:${q.r*2}%;height:${q.r*2}%">${own&&SPR[s]?`<img alt="" src="${SPR[s].src}" style="transform:rotate(${cd.rot[i]}deg)">`:`<div style="transform:rotate(${cd.rot[i]}deg)">${svg(s)}</div>`}</${tag}>`}).join('');
 }
+/* In partita i disegni sono PNG già pronti, senza animazioni né livelli trasparenti uno per uno:
+   dodici SVG ridisegnati e animati a ogni carta bloccavano lo schermo di alcuni Android. */
+const SPR=[];
+SYM.forEach((_,i)=>{const im=new Image;im.onload=()=>{const k=document.createElement('canvas');k.width=k.height=280;k.getContext('2d').drawImage(im,10,10,260,260);
+    k.toBlob(b=>{if(!b)return;const u=new Image;u.src=URL.createObjectURL(b);u.decode().then(()=>{SPR[i]=u}).catch(()=>{})})};
+  im.src='data:image/svg+xml,'+encodeURIComponent(svg(i).replace('<svg ','<svg xmlns="http://www.w3.org/2000/svg" width="260" height="260" '))});
+const veil=f=>{for(const x of['A','B'])$(x).style.setProperty('--v',f)}; // velo unico sopra i disegni sbagliati
 
 /* ---------- suoni ---------- */
 let ac;
@@ -358,9 +365,9 @@ function tap(ev){
   const rt=Math.round(performance.now()-g.t0);
   if(+b.dataset.s!=g.pr.same){
     g.lock=performance.now()+1200;const el=b.closest('.tile');
-    el.classList.remove('in');el.classList.add('no');$('board').classList.add('lock');SND.bad();buzz([40,40,40]);
+    el.classList.add('no');veil(.65);SND.bad();buzz([40,40,40]);
     $('say').textContent='No! Fermo un attimo…';
-    g.lt=setTimeout(()=>{el.classList.remove('no');$('board').classList.remove('lock');if(G==g&&!g.done&&(g.S||g.foe).ph=='play')$('say').textContent='Trova il disegno in comune'},1200);
+    g.lt=setTimeout(()=>{el.classList.remove('no');if(G==g&&!g.done)veil(0);if(G==g&&!g.done&&(g.S||g.foe).ph=='play')$('say').textContent='Trova il disegno in comune'},1200);
     return;
   }
   g.done=true;mark('var(--ok)');buzz(30);$('say').textContent='Trovato! Vediamo chi è stato più veloce…';
@@ -390,26 +397,25 @@ function paint(){
   pl($('pm'),g.me.nm,sc[me]);pl($('pf'),g.foe.nm,sc[1-me]);
   const key=[V.gm,V.r,V.ph,lost()?1:0,V.ph=='end'?[g.me.rdy,g.foe.rdy]:''].join();
   if(key==g.key)return;g.key=key;clearInterval(g.ci);
-  const ov=$('over'),say=t=>$('say').textContent=t,brd=$('board');
+  const ov=$('over'),say=t=>$('say').textContent=t;
   ov.hidden=true;ov.className='';ov.textContent='';
   const card=(t,q)=>{ov.hidden=false;ov.className='full';const a=document.createElement('h2'),b=document.createElement('p');a.textContent=t;b.textContent=q;ov.append(a,b)};
   if(lost()||V.ph=='pause'){say('');return card('Collegamento perso','Aspetto che l\'altro telefono torni. I punti restano.')}
   if(V.ph=='count'){
     if(V.gm!=g.game){g.game=V.gm;g.mine=[]}
-    $('A').innerHTML=$('B').innerHTML='';brd.classList.remove('dim','lock');say('Pronti…');
+    $('A').innerHTML=$('B').innerHTML='';say('Pronti…');
     let n=3;ov.hidden=false;const d=document.createElement('div');d.id='cnt';d.className='big';ov.append(d);
     const f=()=>{if(n<1)return;d.textContent=n--;SND.tick()};f();g.ci=setInterval(f,1000);
   }
   const deal=()=>{
     const k=V.gm+':'+V.r;if(g.dealt==k)return;g.dealt=k;
     g.pr=pair(num(V.seed)|0,Math.max(0,num(V.r)|0));draw($('A'),g.pr.top);draw($('B'),g.pr.low);
-    brd.classList.remove('dim','lock');for(const x of['A','B'])$(x).classList.remove('no');
-    $('A').classList.remove('in');void $('A').offsetWidth;$('A').classList.add('in');
-    g.done=false;g.lock=0;g.t0=performance.now();
+    for(const x of['A','B'])$(x).classList.remove('no');veil(0);
+    clearTimeout(g.lt);g.done=false;g.lock=0;g.t0=performance.now();
   };
   if(V.ph=='play'){deal();SND.go();say('Trova il disegno in comune')}
   if(V.ph=='won'){
-    deal();g.done=true;clearTimeout(g.lt);brd.classList.remove('lock');brd.classList.add('dim');
+    deal();g.done=true;clearTimeout(g.lt);for(const x of['A','B'])$(x).classList.remove('no');veil(.78);
     const nm=SYM[g.pr.same][0];
     if(V.w==null){mark('#fff');say(`Era: ${nm}. Nessun punto.`)}
     else if(V.w==me){g.mine.push(num(V.rt));mark('var(--me)');say(`${nm}! Punto tuo in ${secs(num(V.rt))}`);SND.win();buzz(60)}
