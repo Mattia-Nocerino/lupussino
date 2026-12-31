@@ -16,27 +16,43 @@ export const PREMI = {
   busta: { emoji: '✉️', nome: 'Busta', spiega: 'tre nomi: almeno uno è un Traditore' },
 };
 
-// Durate delle fasi (la tavola rotonda usa il timer di discussione della stanza).
-export const DURATA = { notte: 90_000, prova: 90_000, ballottaggio: 120_000, finale: 180_000 };
+// Durate delle fasi (la tavola rotonda usa il timer di discussione della stanza, dopo il giro di parole).
+export const DURATA = { notte: 90_000, prova: 90_000, ballottaggio: 120_000, finale: 60_000, finaleVoto: 120_000 };
+export const CONTINUA = '__continua__'; // nel finale: "non finiamo, votiamo ancora"
+
+// Giro di parole: l'app chiama ognuno a voce; 1 s per l'annuncio e 10 s per dire la parola.
+export const GIRO = { annuncio: 1000, parola: 10_000 };
+export const PASSO_GIRO = GIRO.annuncio + GIRO.parola;
+export function statoGiro(giro, adesso) {
+  const ordine = Object.values(giro?.ordine ?? {});
+  if (!giro?.inizio) return { partito: false, ordine };
+  const passato = adesso - giro.inizio;
+  if (passato < 0) return { partito: true, attesa: true, ordine, idx: -1 };
+  const idx = Math.floor(passato / PASSO_GIRO);
+  if (idx >= ordine.length) return { partito: true, finito: true, ordine };
+  const nel = passato - idx * PASSO_GIRO;
+  const secondi = Math.min(10, Math.ceil((GIRO.parola - Math.max(0, nel - GIRO.annuncio)) / 1000));
+  return { partito: true, ordine, idx, chi: ordine[idx], prossimo: ordine[idx + 1] ?? null, secondi };
+}
+export const durataGiro = (giro) => Object.values(giro?.ordine ?? {}).length * PASSO_GIRO;
 
 export const puoGiocare = (n) => n >= MIN && n <= MAX;
 
-export function numeroTraditori(n) {
-  if (n >= 14) return 4;
-  if (n >= 10) return 3;
-  return 2;
-}
+// Il numero di Traditori è segreto: da 1 a 3, estratto a caso a ogni partita.
+export const MIN_TRADITORI = 1;
+export const MAX_TRADITORI = 3;
+export const numeroTraditori = (rng = casuale) => MIN_TRADITORI + Math.floor(rng() * (MAX_TRADITORI - MIN_TRADITORI + 1));
 
 export const squadra = (ruolo) => (ruolo === TRADITORE ? CATTIVI : BUONI);
 
 export function assegnaRuoli(uids, rng = casuale) {
   if (!puoGiocare(uids.length)) throw new Error(`Servono da ${MIN} a ${MAX} giocatori.`);
   const mischiati = mescola(uids, rng);
-  const k = numeroTraditori(uids.length);
+  const k = numeroTraditori(rng);
   return Object.fromEntries(mischiati.map((u, i) => [u, i < k ? TRADITORE : FEDELE]));
 }
 
-// Parola segreta del primo giorno: i Fedeli hanno la parola, i Traditori solo la categoria.
+// Parola segreta, una nuova ogni giorno: i Fedeli hanno la parola, i Traditori solo la categoria.
 export const PAROLE = {
   Vacanze: ['spiaggia', 'montagna', 'campeggio', 'crociera', 'valigia', 'ombrellone'],
   Cucina: ['lasagna', 'tiramisù', 'carbonara', 'pizza', 'risotto', 'parmigiana'],
@@ -54,8 +70,10 @@ export const PAROLE = {
   Natura: ['vulcano', 'cascata', 'deserto', 'foresta', 'ghiacciaio', 'arcobaleno'],
 };
 
-export function scegliParola(rng = casuale) {
-  const categorie = Object.keys(PAROLE);
+// usate: categorie già uscite in questa partita (finché ce ne sono, non si ripetono).
+export function scegliParola(rng = casuale, usate = []) {
+  const libere = Object.keys(PAROLE).filter((c) => !usate.includes(c));
+  const categorie = libere.length ? libere : Object.keys(PAROLE);
   const categoria = categorie[Math.floor(rng() * categorie.length)];
   const parole = PAROLE[categoria];
   return { categoria, parola: parole[Math.floor(rng() * parole.length)] };
@@ -74,7 +92,8 @@ export function mani(ruoli, nomi, { categoria, parola }) {
       ruolo,
       squadra: squadra(ruolo),
       info: t
-        ? `Gli altri Traditori: ${compagni.join(', ')}. Di notte scegliete insieme chi uccidere.`
+        ? (compagni.length ? `Gli altri Traditori: ${compagni.join(', ')}. Di notte scegliete insieme chi uccidere.`
+          : 'Sei l\'unico Traditore: di notte scegli tu chi uccidere. Nessuno sa quanti siete.')
         : 'Sei Fedele: scopri i Traditori ed espellili alla tavola rotonda.',
       parola: t ? null : parola,
       categoria,
@@ -141,14 +160,21 @@ export function vincitoreSubito(tr, ruoli) {
 // Fine del finale: almeno un Traditore vivo → vincono i Traditori.
 export const vincitoreFinale = (tr, ruoli) => (vivi(tr).some((u) => ruoli[u] === TRADITORE) ? CATTIVI : BUONI);
 
-// Finale: tutti al cielo (chi non ha votato conta come cielo) → fine. Altrimenti si espelle il più votato.
-export function esitoFinale(voti, { votanti, rng = casuale }) {
+// Finale, primo tempo: tutti scelgono se finire (cielo) o continuare. Basta uno che vuole continuare
+// e si vota per tutti. Chi non sceglie in tempo conta come cielo.
+export function esitoSceltaFinale(voti, { votanti }) {
+  const continua = votanti.filter((u) => voti?.[u]?.b === CONTINUA);
+  return continua.length ? { continua } : { fine: true };
+}
+
+// Finale, secondo tempo: si espelle il più votato (parità a sorte), senza rivelarne il ruolo.
+export function esitoVotoFinale(voti, { votanti, rng = casuale }) {
   const nomi = {};
   for (const u of votanti) {
     const b = voti?.[u]?.b;
-    if (b && b !== CIELO && b !== u && votanti.includes(b)) nomi[b] = (nomi[b] ?? 0) + 1;
+    if (b && b !== u && votanti.includes(b)) nomi[b] = (nomi[b] ?? 0) + 1;
   }
-  if (!Object.keys(nomi).length) return { fine: true };
+  if (!Object.keys(nomi).length) return { nessuno: true };
   const max = Math.max(...Object.values(nomi));
   const primi = Object.keys(nomi).filter((b) => nomi[b] === max);
   return { espulso: pesca(primi, rng), ...(primi.length > 1 && { sorteggio: primi }) };
@@ -176,7 +202,6 @@ export function classificaProva(risultati, { tr }) {
     .map(([u]) => u);
 }
 
-// Il premio è a scelta: se non hai scelto, o hai già quello scudo/pugnale, prendi il primo che non hai (la busta sempre).
 // Prossima prova: mai la stessa due volte finché non sono uscite tutte (giocate: tipi già usati in questa partita).
 export function prossimaProva(tipi, giocate = [], rng = casuale) {
   const fatte = new Set(giocate);
@@ -185,9 +210,10 @@ export function prossimaProva(tipi, giocate = [], rng = casuale) {
   return { tipo, giocate: nuove.length ? [...giocate, tipo] : [tipo] };
 }
 
-export function premioPer(scelta, posseduti = {}) {
-  if (scelta in PREMI && (scelta === 'busta' || !posseduti[scelta])) return scelta;
-  return ['scudo', 'pugnale'].find((p) => !posseduti[p]) ?? 'busta';
+// Il premio è estratto a caso tra quelli che il vincitore non ha già (la busta è sempre possibile).
+// Lo sa solo lui finché la partita non finisce.
+export function premioCasuale(posseduti = {}, rng = casuale) {
+  return pesca([...['scudo', 'pugnale'].filter((p) => !posseduti[p]), 'busta'], rng);
 }
 
 // Asta silenziosa: vince l'offerta più alta (valida: intera, tra 1 e le monete che hai).

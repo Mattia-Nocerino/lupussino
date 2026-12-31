@@ -281,3 +281,7 @@ details.altro button.link { text-decoration: none; }
 .colori button { font-size: 1.1rem; padding: 14px 0; }
 .memoria-mostra, .memoria-scritta { min-height: 3rem; }
 .memoria-scritta { font-size: 1.4rem; letter-spacing: 2px; word-break: break-all; }
+.giro { text-align: center; padding: 18px 12px; border-radius: var(--radius); background: var(--panel-2); }
+.giro.tocca-a-te { background: #3a2c0c; outline: 3px solid var(--accent); }
+.giro-chi { font-size: 2rem; font-weight: 800; margin: 4px 0; }
+.giro-sec { font-size: 4rem; font-weight: 800; line-height: 1; font-variant-numeric: tabular-nums; color: var(--accent); margin: 8px 0; }
