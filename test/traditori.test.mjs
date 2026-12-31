@@ -14,22 +14,50 @@ test('limiti e numero di Traditori', () => {
   assert.equal(T.puoGiocare(7), true);
   assert.equal(T.puoGiocare(16), true);
   assert.equal(T.puoGiocare(17), false);
-  assert.deepEqual([7, 9, 10, 13, 14, 16].map(T.numeroTraditori), [2, 2, 3, 3, 4, 4]);
-  for (const n of [7, 10, 14]) {
-    const ruoli = T.assegnaRuoli(uids(n));
-    assert.equal(Object.values(ruoli).filter((r) => r === T.TRADITORE).length, T.numeroTraditori(n));
-    assert.equal(Object.keys(ruoli).length, n);
+  assert.deepEqual([0, 0.4, 0.99].map((x) => T.numeroTraditori(() => x)), [1, 2, 3]);
+  const visti = new Set();
+  for (let k = 0; k < 200; k++) {
+    for (const n of [7, 16]) {
+      const ruoli = T.assegnaRuoli(uids(n));
+      const t = Object.values(ruoli).filter((r) => r === T.TRADITORE).length;
+      assert.ok(t >= 1 && t <= 3);
+      visti.add(t);
+      assert.equal(Object.keys(ruoli).length, n);
+    }
   }
+  assert.deepEqual([...visti].sort(), [1, 2, 3]);
 });
 
-test('mani: i Traditori si conoscono e non hanno la parola', () => {
+test('mani e prove di fiducia: i Traditori si conoscono e non sanno la parola, la domanda o il soggetto', () => {
   const ruoli = { a: T.TRADITORE, b: T.TRADITORE, c: T.FEDELE };
-  const m = T.mani(ruoli, { a: 'Anna', b: 'Bruno', c: 'Carla' }, { categoria: 'Cucina', parola: 'pizza' });
+  const m = T.mani(ruoli, { a: 'Anna', b: 'Bruno', c: 'Carla' });
   assert.match(m.a.info, /Bruno/);
-  assert.equal(m.a.parola, null);
-  assert.equal(m.c.parola, 'pizza');
-  assert.equal(m.c.categoria, 'Cucina');
   assert.equal(m.c.squadra, BUONI);
+  assert.match(T.mani({ a: T.TRADITORE, c: T.FEDELE }, { a: 'Anna' }).a.info, /unico/);
+  assert.deepEqual([1, 2, 3, 4].map(T.tipoFiducia), ['parola', 'domanda', 'disegno', 'parola']);
+  const p = T.fiduciaDelGiorno(1);
+  assert.equal(T.manoFiducia(p, T.FEDELE, 1).testo, p.parola);
+  assert.ok(!T.manoFiducia(p, T.TRADITORE, 1).testo.includes(p.parola));
+  const d = T.fiduciaDelGiorno(2);
+  assert.equal(T.manoFiducia(d, T.FEDELE, 2).testo, d.vera);
+  assert.equal(T.manoFiducia(d, T.TRADITORE, 2).testo, d.finta);
+  assert.notEqual(d.vera, d.finta);
+  const s = T.fiduciaDelGiorno(3);
+  assert.equal(T.manoFiducia(s, T.FEDELE, 3).testo, s.soggetto);
+  assert.ok(!T.manoFiducia(s, T.TRADITORE, 3).testo.includes(s.soggetto));
+  const usate = [];
+  for (let k = 0; k < T.DOMANDE.length; k++) usate.push(T.fiduciaDelGiorno(2, usate).chiave);
+  assert.equal(new Set(usate).size, T.DOMANDE.length);
+});
+
+test('disegno: i tratti si codificano e decodificano entro 0-999 e 150 punti', () => {
+  const punti = Array.from({ length: 400 }, (_, k) => [k * 3, 1200 - k]);
+  const s = T.codificaTratto(punti);
+  const d = T.decodificaTratto(s);
+  assert.ok(d.length <= 151 && d.length > 100);
+  assert.ok(d.every(([x, y]) => x >= 0 && x <= 999 && y >= 0 && y <= 999));
+  assert.ok(s.length < 2000);
+  assert.deepEqual(T.decodificaTratto('1,2;x;3,4'), [[1, 2], [3, 4]]);
 });
 
 test('tavola: pugnale doppio solo se posseduto, niente autovoto', () => {
@@ -69,11 +97,32 @@ test('vincitori: subito senza Traditori, nel finale basta un Traditore vivo', ()
   assert.equal(T.vincitoreFinale(tr(['b', 'c']), ruoli), BUONI);
 });
 
-test('finale: tutti al cielo (o senza voto) chiude, un nome espelle', () => {
+test('finale: basta uno che vuole continuare, poi si espelle il più votato', () => {
   const votanti = ['a', 'b', 'c', 'd'];
-  assert.deepEqual(T.esitoFinale({ a: { b: CIELO }, b: { b: CIELO } }, { votanti }), { fine: true });
-  assert.deepEqual(T.esitoFinale({ a: { b: CIELO }, b: { b: 'c' } }, { votanti }), { espulso: 'c' });
-  assert.deepEqual(T.esitoFinale({ a: { b: 'a' } }, { votanti }), { fine: true }); // autovoto non vale
+  assert.deepEqual(T.esitoSceltaFinale({ a: { b: CIELO }, b: { b: CIELO } }, { votanti }), { fine: true });
+  assert.deepEqual(T.esitoSceltaFinale({ a: { b: CIELO }, b: { b: T.CONTINUA } }, { votanti }), { continua: ['b'] });
+  assert.deepEqual(T.esitoVotoFinale({ a: { b: 'c' }, b: { b: 'c' }, c: { b: 'a' } }, { votanti }), { espulso: 'c' });
+  assert.deepEqual(T.esitoVotoFinale({ a: { b: 'a' } }, { votanti }), { nessuno: true }); // autovoto non vale
+  assert.deepEqual(T.esitoVotoFinale({ a: { b: 'b' }, b: { b: 'a' } }, { votanti, rng: () => 0 }).sorteggio, ['b', 'a']);
+});
+
+test('giro di parole: chi parla e quanti secondi restano', () => {
+  const giro = { ordine: ['a', 'b', 'c'], inizio: 1000 };
+  assert.equal(T.statoGiro({ ordine: ['a'] }, 0).partito, false);
+  assert.ok(T.statoGiro(giro, 500).attesa);
+  assert.deepEqual([T.statoGiro(giro, 1000).chi, T.statoGiro(giro, 1000).secondi], ['a', 10]);
+  assert.equal(T.statoGiro(giro, 1000 + 1000 + 9500).secondi, 1);
+  assert.deepEqual([T.statoGiro(giro, 1000 + T.PASSO_GIRO).chi, T.statoGiro(giro, 1000 + T.PASSO_GIRO).prossimo], ['b', 'c']);
+  assert.ok(T.statoGiro(giro, 1000 + 3 * T.PASSO_GIRO).finito);
+  assert.equal(T.durataGiro(giro), 3 * T.PASSO_GIRO);
+});
+
+test('parola del giorno: categorie senza ripetizioni finché ce ne sono', () => {
+  const usate = [];
+  for (let k = 0; k < Object.keys(T.PAROLE).length; k++) usate.push(T.scegliParola(undefined, usate).categoria);
+  assert.equal(new Set(usate).size, Object.keys(T.PAROLE).length);
+  const p = T.scegliParola(undefined, usate);
+  assert.ok(T.PAROLE[p.categoria].includes(p.parola));
 });
 
 test('busta: tre nomi, almeno un Traditore, mai chi la riceve', () => {
@@ -93,10 +142,10 @@ test('prova: classifica tra i vivi, premio a scelta, asta', () => {
   const ris = { a: { punti: 0, ms: 9000 }, b: { punti: 0, ms: 7000 }, c: { punti: 0, ms: 8000 }, z: { punti: 0, ms: 1 } };
   assert.deepEqual(T.classificaProva(ris, { tr: t }), ['b', 'c', 'a']);
   assert.deepEqual(T.classificaProva({ a: { punti: 4, ms: 9000 }, b: { punti: 3, ms: 1000 } }, { tr: t }), ['a', 'b']);
-  assert.equal(T.premioPer('pugnale', {}), 'pugnale');
-  assert.equal(T.premioPer('scudo', { scudo: true }), 'pugnale');
-  assert.equal(T.premioPer(undefined, { scudo: true, pugnale: true }), 'busta');
-  assert.equal(T.premioPer('busta', { scudo: true }), 'busta');
+  assert.equal(T.premioCasuale({}, () => 0), 'scudo');
+  assert.equal(T.premioCasuale({ scudo: true }, () => 0), 'pugnale');
+  assert.equal(T.premioCasuale({ scudo: true, pugnale: true }, () => 0.5), 'busta');
+  assert.deepEqual(new Set(Array.from({ length: 100 }, () => T.premioCasuale())), new Set(['scudo', 'pugnale', 'busta']));
   const monete = { a: 10, b: 5, c: 10 };
   assert.deepEqual(T.esitoAsta({ a: { offerta: 3 }, b: { offerta: 5 }, c: { offerta: 0 } }, { tr: t, monete }), { vincitore: 'b', offerta: 5 });
   assert.equal(T.esitoAsta({ b: { offerta: 6 } }, { tr: t, monete }).vincitore, null); // più di quante ne ha
@@ -124,7 +173,8 @@ test('punti: squadra, voti, sospetti, scommesse, montepremi', () => {
     monete: { b: 5, a: 1 },
   };
   const p = T.punteggi(ruoli, tr(['b', 'c']), storia, BUONI);
-  assert.equal(p.b.totale, 10 + 2 * 2 + 1 + 2 + 2); // vittoria, 2 voti giusti, 1 sospetto, montepremi, 5 monete
+  assert.equal(p.b.totale, 10 + 2 * 2 + 1 + 2); // vittoria, 2 voti giusti, 1 sospetto, montepremi (le monete non danno punti)
+  assert.deepEqual(T.moneteIniziali(['a', 'b', 'c'], { a: 23, b: 0, z: 4 }), { a: 23, b: 0, c: 10 });
   assert.equal(p.c.totale, 10 - 1 + 1 + 2);
   assert.equal(p.g.totale, 10 + 1); // fantasma: vittoria e scommessa, niente montepremi
   assert.equal(p.a.totale, 0);

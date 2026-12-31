@@ -115,6 +115,19 @@
         ".read": "auth != null && root.child('rooms').child($roomId).child('hostUid').val() === auth.uid",
         ".write": "auth != null && (root.child('rooms').child($roomId).child('hostUid').val() === auth.uid || (!newData.exists() && (auth.token.email === 'nocerino.mattia@gmail.com' && auth.token.email_verified === true)))"
       }
+    },
+    "disegni": {
+      ".write": "auth != null && !newData.exists() && auth.token.email === 'nocerino.mattia@gmail.com' && auth.token.email_verified === true",
+      "$roomId": {
+        ".read": "auth != null && root.child('rooms').child($roomId).child('inGioco').child(auth.uid).exists()",
+        ".write": "auth != null && !newData.exists() && (root.child('rooms').child($roomId).child('hostUid').val() === auth.uid || (auth.token.email === 'nocerino.mattia@gmail.com' && auth.token.email_verified === true))",
+        "$chiave": {
+          "$uid": {
+            ".write": "auth != null && auth.uid === $uid && root.child('rooms').child($roomId).child('status').val() === 'playing' && root.child('rooms').child($roomId).child('tr').child('chiave').val() === $chiave && root.child('rooms').child($roomId).child('tr').child('fase').val() === 'tavola' && root.child('rooms').child($roomId).child('tr').child('giro').child('tipo').val() === 'disegno' && root.child('rooms').child($roomId).child('tr').child('vivi').child($uid).exists()",
+            ".validate": "newData.isString() && newData.val().length <= 2400"
+          }
+        }
+      }
     }
   }
 }
