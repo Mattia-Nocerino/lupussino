@@ -56,6 +56,7 @@ Legenda: ✅ fatto · ⬜ da fare · ❓ serve una decisione di Mattia
 - ✅ Switch in lobby da 7 a 16 giocatori, solo online (bozza: lupussino-note/modalita-traditori.md)
 - ✅ Parola segreta e cielo il primo giorno, notte con sondaggio, prove (calcolo, riflessi, occhio di lince, memoria, colori bugiardi, chi si ricorda, asta silenziosa), premio a scelta, monete (10 a testa, 3/2/1 a 2°/3°/4°, 1 punto ogni 2 avanzate), scudo, pugnale, busta, finale a 4, fantasmi che scommettono, punti
 - ✅ 31 dicembre 2026 (Mattia): Traditori segreti da 1 a 3, prova di fiducia ogni giorno con giro a voce da 10 s, premio a caso rivelato a fine partita, finale in due tempi
+- ✅ 31 dicembre 2026 (Mattia): prove di fiducia a rotazione (parola, domanda sfasata, disegno a pezzi), monete che passano intere alla partita dopo nella stessa stanza (niente punti per le monete), a fine partita si vede cosa è stato vinto nelle prove ma non chi
 - ⬜ Prova dal vivo con amici veri e taratura dei tempi (notte 90 s, prova 90 s, ballottaggio 2 min, finale 3 min)
 - ⬜ Prove dal vivo (rimandate da Mattia), senza internet (più avanti)
 

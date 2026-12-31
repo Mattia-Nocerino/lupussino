@@ -28,14 +28,36 @@ test('limiti e numero di Traditori', () => {
   assert.deepEqual([...visti].sort(), [1, 2, 3]);
 });
 
-test('mani: i Traditori si conoscono e non hanno la parola', () => {
+test('mani e prove di fiducia: i Traditori si conoscono e non sanno la parola, la domanda o il soggetto', () => {
   const ruoli = { a: T.TRADITORE, b: T.TRADITORE, c: T.FEDELE };
-  const m = T.mani(ruoli, { a: 'Anna', b: 'Bruno', c: 'Carla' }, { categoria: 'Cucina', parola: 'pizza' });
+  const m = T.mani(ruoli, { a: 'Anna', b: 'Bruno', c: 'Carla' });
   assert.match(m.a.info, /Bruno/);
-  assert.equal(m.a.parola, null);
-  assert.equal(m.c.parola, 'pizza');
-  assert.equal(m.c.categoria, 'Cucina');
   assert.equal(m.c.squadra, BUONI);
+  assert.match(T.mani({ a: T.TRADITORE, c: T.FEDELE }, { a: 'Anna' }).a.info, /unico/);
+  assert.deepEqual([1, 2, 3, 4].map(T.tipoFiducia), ['parola', 'domanda', 'disegno', 'parola']);
+  const p = T.fiduciaDelGiorno(1);
+  assert.equal(T.manoFiducia(p, T.FEDELE, 1).testo, p.parola);
+  assert.ok(!T.manoFiducia(p, T.TRADITORE, 1).testo.includes(p.parola));
+  const d = T.fiduciaDelGiorno(2);
+  assert.equal(T.manoFiducia(d, T.FEDELE, 2).testo, d.vera);
+  assert.equal(T.manoFiducia(d, T.TRADITORE, 2).testo, d.finta);
+  assert.notEqual(d.vera, d.finta);
+  const s = T.fiduciaDelGiorno(3);
+  assert.equal(T.manoFiducia(s, T.FEDELE, 3).testo, s.soggetto);
+  assert.ok(!T.manoFiducia(s, T.TRADITORE, 3).testo.includes(s.soggetto));
+  const usate = [];
+  for (let k = 0; k < T.DOMANDE.length; k++) usate.push(T.fiduciaDelGiorno(2, usate).chiave);
+  assert.equal(new Set(usate).size, T.DOMANDE.length);
+});
+
+test('disegno: i tratti si codificano e decodificano entro 0-999 e 150 punti', () => {
+  const punti = Array.from({ length: 400 }, (_, k) => [k * 3, 1200 - k]);
+  const s = T.codificaTratto(punti);
+  const d = T.decodificaTratto(s);
+  assert.ok(d.length <= 151 && d.length > 100);
+  assert.ok(d.every(([x, y]) => x >= 0 && x <= 999 && y >= 0 && y <= 999));
+  assert.ok(s.length < 2000);
+  assert.deepEqual(T.decodificaTratto('1,2;x;3,4'), [[1, 2], [3, 4]]);
 });
 
 test('tavola: pugnale doppio solo se posseduto, niente autovoto', () => {
@@ -151,7 +173,8 @@ test('punti: squadra, voti, sospetti, scommesse, montepremi', () => {
     monete: { b: 5, a: 1 },
   };
   const p = T.punteggi(ruoli, tr(['b', 'c']), storia, BUONI);
-  assert.equal(p.b.totale, 10 + 2 * 2 + 1 + 2 + 2); // vittoria, 2 voti giusti, 1 sospetto, montepremi, 5 monete
+  assert.equal(p.b.totale, 10 + 2 * 2 + 1 + 2); // vittoria, 2 voti giusti, 1 sospetto, montepremi (le monete non danno punti)
+  assert.deepEqual(T.moneteIniziali(['a', 'b', 'c'], { a: 23, b: 0, z: 4 }), { a: 23, b: 0, c: 10 });
   assert.equal(p.c.totale, 10 - 1 + 1 + 2);
   assert.equal(p.g.totale, 10 + 1); // fantasma: vittoria e scommessa, niente montepremi
   assert.equal(p.a.totale, 0);

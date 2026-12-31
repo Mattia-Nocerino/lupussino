@@ -52,6 +52,7 @@ let unsubStanze = null;
 let unsubRoom = null;
 let unsubConnessione = null;
 let unsubNotte = null;
+let unsubDisegno = null;
 let offsetServer = 0; // differenza tra l'orologio del server e quello del telefono
 onValue(ref(dbFirebase, '.info/serverTimeOffset'), (snap) => { offsetServer = snap.val() ?? 0; });
 
@@ -230,6 +231,8 @@ function lasciaLocalmente() {
   unsubRoom = null;
   unsubNotte?.();
   unsubNotte = null;
+  unsubDisegno?.();
+  unsubDisegno = null;
   clearTimeout(controllaCapo.timer);
   localStorage.removeItem('lupussino.room');
   Object.assign(S, { roomId: null, room: null, mano: null, manoRound: null, mioVoto: null });
@@ -500,7 +503,7 @@ async function eliminaStanza(id) {
   if (!confirm(`Eliminare "${r?.name ?? id}"?${avviso}`)) return;
   await update(ref(db), {
     [`rooms/${id}`]: null, [`hands/${id}`]: null, [`secret/${id}`]: null, [`votes/${id}`]: null,
-    [`notte/${id}`]: null, [`azioni/${id}`]: null, [`traditori/${id}`]: null,
+    [`notte/${id}`]: null, [`azioni/${id}`]: null, [`traditori/${id}`]: null, [`disegni/${id}`]: null,
   });
   toast('Stanza eliminata');
 }
@@ -510,7 +513,7 @@ async function svuotaDatabase() {
   if (!confirm('Svuotare TUTTO il database? Spariscono stanze, partite, classifiche e profili di tutti. Non si torna indietro.')) return;
   const parola = prompt('Ultima conferma: scrivi SVUOTA per cancellare tutto.');
   if (parola?.trim() !== 'SVUOTA') return toast('Annullato: niente è stato cancellato.');
-  await update(ref(db), { rooms: null, hands: null, secret: null, votes: null, games: null, users: null, notte: null, azioni: null, traditori: null });
+  await update(ref(db), { rooms: null, hands: null, secret: null, votes: null, games: null, users: null, notte: null, azioni: null, traditori: null, disegni: null });
   toast('Database svuotato');
 }
 
@@ -572,7 +575,7 @@ function render() {
   const tr = S.room.status === 'playing' && S.room.tr;
   const viste = { lobby: vistaLobby, playing: tr ? vistaTraditori : vistaPartita, ended: S.room.result?.modalita === 'traditori' ? vistaRisultatoTr : vistaRisultato };
   $app.innerHTML = avvisoRete() + (viste[S.room.status]?.() ?? '');
-  if (tr) montaProva();
+  if (tr) { montaProva(); montaDisegno(); }
   if (S.room.status === 'ended' && S.room.result) {
     const io = Object.values(S.room.result.vincitori ?? {}).includes(S.user.uid);
     festeggia(`${S.roomId}/${S.room.round}`, S.room.result, S.room.result.vincitore === G.PAREGGIO ? 'Non vince nessuno' : io ? 'Hai vinto 🎉' : 'Hai perso');
@@ -1382,15 +1385,16 @@ async function avviaTraditori() {
   if (!T.puoGiocare(uids.length)) return toast(`Servono da ${T.MIN} a ${T.MAX} giocatori.`);
   const nomi = Object.fromEntries(uids.map((u) => [u, S.room.players[u].nome]));
   const ruoli = T.assegnaRuoli(uids);
-  const parola = T.scegliParola();
-  const mani = T.mani(ruoli, nomi, parola);
+  const monete = T.moneteIniziali(uids, S.room.monete);
+  const fiducia = T.fiduciaDelGiorno(1);
+  const mani = T.mani(ruoli, nomi);
   const round = (S.room.round ?? 0) + 1;
   const base = { giorno: 1, vivi: Object.fromEntries(uids.map((u) => [u, true])), n: 0 };
   // primo giorno: parola segreta col giro guidato dall'app, e il cielo è ammesso
-  const tr = faseTr(base, 'tavola', { cielo: true, giro: { ordine: G.mescola(uids) } }, round);
+  const tr = faseTr(base, 'tavola', { cielo: true, giro: { ordine: G.mescola(uids), tipo: fiducia.tipo } }, round);
   const modifiche = {
     [`secret/${S.roomId}/${round}`]: {
-      ruoli, parole: { 1: parola }, premi: null, storia: null, monete: Object.fromEntries(uids.map((u) => [u, T.MONETE_INIZIALI])),
+      ruoli, fiducia: { 1: fiducia }, premi: null, storia: null, monete,
     },
     [`${roomPath()}/status`]: 'playing',
     [`${roomPath()}/round`]: round,
@@ -1404,7 +1408,7 @@ async function avviaTraditori() {
     [`${roomPath()}/tr`]: tr,
   };
   for (const u of uids) {
-    modifiche[`hands/${S.roomId}/${round}/${u}`] = { ...mani[u], parolaG: 1, monete: T.MONETE_INIZIALI, compagni: Object.keys(ruoli).filter((x) => x !== u && ruoli[u] === T.TRADITORE && ruoli[x] === T.TRADITORE) };
+    modifiche[`hands/${S.roomId}/${round}/${u}`] = { ...mani[u], fiducia: T.manoFiducia(fiducia, ruoli[u], 1), monete: monete[u], compagni: Object.keys(ruoli).filter((x) => x !== u && ruoli[u] === T.TRADITORE && ruoli[x] === T.TRADITORE) };
     if (ruoli[u] === T.TRADITORE) modifiche[`traditori/${S.roomId}/${round}/${u}`] = true;
   }
   await update(ref(db), modifiche);
@@ -1416,7 +1420,7 @@ function trOsserva() {
   const io = S.user.uid;
   if (S.manoRound !== S.room.round) { S.manoRound = S.room.round; S.coperta = true; S.mano = null; }
   if (S.room.inGioco?.[io] && S.trChiave !== t.chiave) {
-    Object.assign(S, { trChiave: t.chiave, scelta: null, trMio: null, trCambia: false, trPugnale: false, trNotte: null });
+    Object.assign(S, { trChiave: t.chiave, trTratto: null, scelta: null, trMio: null, trCambia: false, trPugnale: false, trNotte: null });
     caricaManoTr();
   }
   if (!sonoHost() || !SCELTE_FASE.includes(t.fase)) return;
@@ -1445,6 +1449,7 @@ async function caricaManoTr() {
   S.mano = mano.val();
   S.trMio = mia?.val() ?? null;
   ascoltaNotte();
+  ascoltaDisegno();
   render();
 }
 
@@ -1452,6 +1457,8 @@ async function caricaManoTr() {
 function ascoltaNotte() {
   unsubNotte?.();
   unsubNotte = null;
+  unsubDisegno?.();
+  unsubDisegno = null;
   const t = S.room?.tr;
   if (t?.fase !== 'notte' || S.mano?.ruolo !== T.TRADITORE || !vivo(S.user.uid)) return;
   unsubNotte = onValue(ref(db, `notte/${S.roomId}/${t.chiave}`), (snap) => {
@@ -1579,15 +1586,11 @@ async function trChiudi(chiave) {
       }
       for (const u of cambiate) { modifiche[sec(`monete/${u}`)] = monete[u]; modifiche[mano(u, 'monete')] = monete[u]; }
       modifiche[sec('storia/prove')] = (segreto.storia?.prove ?? 0) + 1;
-      // nuova prova di fiducia: parola nuova del giorno e nuovo giro, in ordine casuale
-      const parola = T.scegliParola(undefined, Object.values(segreto.parole ?? {}).map((p) => p.categoria));
-      modifiche[sec(`parole/${t.giorno}`)] = parola;
-      for (const [u, ruolo] of Object.entries(ruoli)) {
-        Object.assign(modifiche, {
-          [mano(u, 'parola')]: ruolo === T.TRADITORE ? null : parola.parola, [mano(u, 'categoria')]: parola.categoria, [mano(u, 'parolaG')]: t.giorno,
-        });
-      }
-      nuovo = faseTr(t, 'tavola', { giro: { ordine: G.mescola(vivi) }, annuncio: { tipo: 'prova', vinto: !!chi, asta: t.prova.tipo === 'asta' } });
+      // nuova prova di fiducia (parola, domanda sfasata o disegno, a turno) e nuovo giro, in ordine casuale
+      const fiducia = T.fiduciaDelGiorno(t.giorno, Object.values(segreto.fiducia ?? {}).map((f) => f.chiave));
+      modifiche[sec(`fiducia/${t.giorno}`)] = fiducia;
+      for (const [u, ruolo] of Object.entries(ruoli)) modifiche[mano(u, 'fiducia')] = T.manoFiducia(fiducia, ruolo, t.giorno);
+      nuovo = faseTr(t, 'tavola', { giro: { ordine: G.mescola(vivi), tipo: fiducia.tipo }, annuncio: { tipo: 'prova', vinto: !!chi, asta: t.prova.tipo === 'asta' } });
     } else if (t.fase === 'finale') {
       // primo tempo: tutti al cielo → fine; anche uno solo che vuole continuare → si vota per tutti
       const esito = T.esitoSceltaFinale(azioni, { votanti: vivi });
@@ -1656,7 +1659,7 @@ async function fineTraditori(vincitore, t, segreto, modifiche) {
   const ospiti = Object.fromEntries(Object.keys(ruoli).filter((u) => r.players?.[u]?.ospite).map((u) => [u, true]));
   const partita = {
     modalita: 'traditori', vincitore, vincitori, ruoli, punti, ospiti, giocatori: r.inGioco,
-    eventi, vivi: t.vivi ?? {}, parole: segreto.parole ?? null, premiVinti: Object.values(segreto.storia?.premi ?? {}),
+    eventi, vivi: t.vivi ?? {}, fiducia: segreto.fiducia ?? null, premiVinti: Object.values(segreto.storia?.premi ?? {}).map(({ premio, g, tipo }) => ({ premio, g, tipo })), // chi ha vinto resta segreto
     nTraditori: Object.values(ruoli).filter((x) => x === T.TRADITORE).length, finitaIl: Date.now(),
   };
   Object.assign(modifiche, {
@@ -1664,6 +1667,8 @@ async function fineTraditori(vincitore, t, segreto, modifiche) {
     [`${roomPath()}/result`]: partita,
     [`${roomPath()}/classifica`]: G.aggiungiAllaClassifica(r.classifica, partita),
     [`${roomPath()}/tr`]: null,
+    // le monete passano intere alla prossima partita in questa stanza
+    ...Object.fromEntries(Object.entries(segreto.monete ?? {}).filter(([u]) => presenti(u)).map(([u, m]) => [`${roomPath()}/monete/${u}`, m])),
     [`games/${S.roomId}_${r.round}`]: { roomId: S.roomId, round: r.round, hostUid: S.user.uid, ...partita, finitaIl: serverTimestamp() },
   });
   await update(ref(db), modifiche);
@@ -1761,8 +1766,9 @@ function cartaTr() {
     premi.pugnale ? `${T.PREMI.pugnale.emoji} Pugnale: ${T.PREMI.pugnale.spiega}` : '',
     ...buste.map((b) => `${T.PREMI.busta.emoji} Busta del giorno ${b.g}: ${Object.values(b.nomi ?? {}).map(esc).join(', ')}. Almeno uno è un Traditore.`),
   ].filter(Boolean);
-  const parola = (m.parolaG ?? 1) === t.giorno && !t.finale ? `<div class="evidenza">${m.parola ? `🗝️ ${esc(m.parola)}` : `🗝️ Categoria: ${esc(m.categoria)}`}</div>
-    <div class="muted">${m.parola ? `Categoria: ${esc(m.categoria)}. I Traditori conoscono solo la categoria.` : 'Non conosci la parola dei Fedeli: bluffa!'}</div>` : '';
+  const f = m.fiducia;
+  const parola = f?.g === t.giorno && !t.finale ? `<div class="muted piccolo">${T.FIDUCIA[f.tipo].emoji} ${T.FIDUCIA[f.tipo].nome}${f.tipo === 'disegno' ? ': si disegna' : ''}</div>
+    <div class="evidenza">${esc(f.testo)}</div><div class="muted">${esc(f.nota)}</div>` : '';
   return `<div class="carta scoperta ${m.squadra}" data-action="gira">
       <div class="ruolo"><span class="pill ${m.squadra} grande">${T.EMOJI[m.ruolo]} ${m.ruolo}</span></div>
       ${parola}<div>${esc(m.info)}</div>
@@ -1817,7 +1823,7 @@ function vistaTraditori() {
     }
     const pugnale = S.mano?.premi?.pugnale && !fantasma
       ? `<label class="check"><input type="checkbox" data-change="tr-pugnale" ${S.trPugnale ? 'checked' : ''}> 🗡️ Usa il pugnale: il mio voto vale doppio (e tutti lo vedranno)</label>` : '';
-    corpo = `${t.giro ? '<p class="muted piccolo">🗝️ Giro di parole finito: ora discutete e votate.</p>' : annuncioTr(t.annuncio)}${nota}
+    corpo = `${t.giro ? dopoGiro(t.giro) : annuncioTr(t.annuncio)}${nota}
       ${fantasma
     ? `<p>👻 Sei un fantasma: non voti, ma puoi scommettere su chi verrà espulso (+${T.PUNTI.scommessa} se indovini).</p>
          ${sceltaTr({ domanda: 'Chi verrà espulso?', opzioni: candidati.map((u) => [u, nomeDi(u)]), bottone: 'Scommetti' })}`
@@ -1865,24 +1871,149 @@ function vistaTraditori() {
   return paginaTr(corpo, { vivi, eventi, fantasma, titolo: titoli[t.fase] });
 }
 
-// Il giro di parole: l'app chiama ognuno (a voce dal telefono del capo) e dà 10 secondi per dire la parola.
+// Il giro: l'app chiama ognuno (a voce dal telefono del capo) e dà 10 secondi a testa.
+const tipoGiro = (giro) => T.FIDUCIA[giro?.tipo] ?? T.FIDUCIA.parola;
+const SPIEGA_GIRO = {
+  parola: 'Guarda la parola sulla tua carta: quando tocca a te di\' ad alta voce una parola collegata. I Traditori sanno solo la categoria.',
+  domanda: 'Leggi la domanda sulla tua carta: quando tocca a te rispondi ad alta voce con un numero. I Traditori hanno una domanda diversa! Alla fine si scopre quella vera.',
+  disegno: 'Guarda sulla carta cosa si disegna: quando tocca a te aggiungi <strong>un tratto</strong> sul tuo telefono, e tutti lo vedono. I Traditori non sanno cosa si disegna.',
+};
+
 function vistaGiro(g) {
+  const t = S.room.tr;
+  const tipo = tipoGiro(t.giro);
   const nomi = g.ordine.filter((u) => vivo(u) || g.partito).map((u) => esc(nomeDi(u)));
   if (!g.partito) {
-    return `<p>🗝️ <strong>Prova di fiducia.</strong> Guarda la parola sulla tua carta. L'app vi chiamerà uno alla volta, a voce:
-      quando tocca a te hai <strong>10 secondi</strong> per dire ad alta voce una parola collegata. Poi si discute e si vota.</p>
+    return `<p>${tipo.emoji} <strong>Prova di fiducia: ${tipo.nome}.</strong> ${SPIEGA_GIRO[t.giro.tipo ?? 'parola']}
+      Avrete <strong>10 secondi</strong> a testa, poi si discute e si vota.</p>
       <p class="ordine">${nomi.join(' → ')}</p>
       ${sonoHost() ? '<button class="primary full" data-action="tr-giro">🎙️ Inizia il giro</button><p class="muted piccolo">Alza il volume: il tuo telefono chiama i nomi.</p>'
     : '<p class="muted">Il capo stanza avvia il giro.</p>'}`;
   }
-  if (g.attesa) return '<div class="giro"><div class="giro-chi">Pronti…</div></div>';
+  if (g.attesa) return `<div class="giro"><div class="giro-chi">Pronti…</div></div>${tavolaDisegno(t)}`;
   const io = g.chi === S.user.uid;
+  const disegno = t.giro.tipo === 'disegno';
+  const azione = io && disegno ? (S.trTrattoFatto === t.chiave ? '<div class="muted">Fatto! Ecco il tuo tratto.</div>' : '<div><strong>Disegna un tratto qui sotto!</strong></div>') : '';
   return `<div class="giro ${io ? 'tocca-a-te' : ''}" id="giro" data-idx="${g.idx}">
       <div class="muted">Tocca a</div>
       <div class="giro-chi">${io ? 'TE!' : esc(nomeDi(g.chi))}</div>
-      <div class="giro-sec" id="giro-sec">${g.secondi}</div>
+      <div class="giro-sec" id="giro-sec">${g.secondi}</div>${azione}
       <div class="muted piccolo">${g.prossimo ? `Poi: ${esc(nomeDi(g.prossimo))}` : 'Ultimo: poi si discute'} · ${g.idx + 1} di ${g.ordine.length}</div>
-    </div>`;
+    </div>${tavolaDisegno(t)}`;
+}
+
+function dopoGiro(giro) {
+  const t = S.room.tr;
+  const tipo = tipoGiro(giro);
+  const svela = giro.svela ? `<div class="annuncio">${giro.tipo === 'domanda' ? `❓ La domanda vera era: <strong>${esc(giro.svela)}</strong>` : `✏️ Si disegnava: <strong>${esc(giro.svela)}</strong>`}</div>` : '';
+  return `<p class="muted piccolo">${tipo.emoji} Giro finito: ora discutete e votate.${giro.tipo === 'domanda' ? ' Chi ha detto un numero strano?' : giro.tipo === 'disegno' ? ' Chi ha fatto un tratto che non c\'entra?' : ''}</p>${svela}${tavolaDisegno(t)}`;
+}
+
+// ---------- disegno a pezzi ----------
+const COLORI_TRATTO = ['#ff6b6b', '#4dabf7', '#51cf66', '#fcc419', '#cc5de8', '#ff922b', '#22b8cf', '#f06595', '#94d82d', '#845ef7', '#ffa8a8', '#74c0fc', '#ffffff', '#e599f7', '#a9e34b', '#ffd43b'];
+const coloreDi = (u) => COLORI_TRATTO[Math.max(0, (S.room.tr?.giro?.ordine ?? []).indexOf(u)) % COLORI_TRATTO.length];
+
+function tavolaDisegno(t) {
+  if (t.giro?.tipo !== 'disegno' || !t.giro.inizio) return '';
+  const autori = (t.giro.ordine ?? []).filter((u) => S.disegno?.[u]);
+  return `<canvas id="disegno" class="disegno" width="600" height="600"></canvas>
+    ${autori.length ? `<p class="legenda">${autori.map((u) => `<span><i style="background:${coloreDi(u)}"></i>${esc(nomeDi(u))}</span>`).join('')}</p>` : ''}`;
+}
+
+function ascoltaDisegno() {
+  const t = S.room?.tr;
+  const chiave = t?.fase === 'tavola' && t.giro?.tipo === 'disegno' ? t.chiave : null;
+  if (S.disegnoChiave === chiave) return;
+  unsubDisegno?.();
+  unsubDisegno = null;
+  Object.assign(S, { disegnoChiave: chiave, disegno: {} });
+  if (!chiave) return;
+  unsubDisegno = onValue(ref(db, `disegni/${S.roomId}/${chiave}`), (snap) => {
+    const prima = Object.keys(S.disegno ?? {}).length;
+    S.disegno = snap.val() ?? {};
+    if (Object.keys(S.disegno).length !== prima) render(); else disegnaTavola();
+  });
+}
+
+function disegnaTavola() {
+  const $c = document.getElementById('disegno');
+  if (!$c) return;
+  const c = $c.getContext('2d');
+  c.fillStyle = '#fdfaf3';
+  c.fillRect(0, 0, $c.width, $c.height);
+  const k = $c.width / 1000;
+  const traccia = (punti, colore) => {
+    if (!punti.length) return;
+    c.strokeStyle = colore;
+    c.fillStyle = colore;
+    c.lineWidth = 7;
+    c.lineCap = 'round';
+    c.lineJoin = 'round';
+    if (punti.length === 1) { c.beginPath(); c.arc(punti[0][0] * k, punti[0][1] * k, 5, 0, 7); c.fill(); return; }
+    c.beginPath();
+    punti.forEach(([x, y], i) => (i ? c.lineTo(x * k, y * k) : c.moveTo(x * k, y * k)));
+    c.stroke();
+  };
+  const io = S.user.uid;
+  for (const [u, s] of Object.entries(S.disegno ?? {})) if (u !== io || !S.trTratto) traccia(T.decodificaTratto(s), coloreDi(u) === '#ffffff' ? '#333' : coloreDi(u));
+  if (S.trTratto) traccia(S.trTratto, coloreDi(io) === '#ffffff' ? '#333' : coloreDi(io));
+}
+
+// Chi è di turno disegna un solo tratto: si salva mentre lo fa (gli altri lo vedono crescere) e alla fine.
+function montaDisegno() {
+  const $c = document.getElementById('disegno');
+  if (!$c) return;
+  disegnaTavola();
+  const t = S.room.tr;
+  const g = T.statoGiro(t.giro, ora());
+  if (g.chi !== S.user.uid || g.finito || S.trTrattoFatto === t.chiave) return;
+  $c.classList.add('attiva');
+  const chiave = t.chiave;
+  const percorso = `disegni/${S.roomId}/${chiave}/${S.user.uid}`;
+  let ultimo = 0;
+  const salva = (forza) => {
+    if (!S.trTratto || (!forza && Date.now() - ultimo < 350)) return;
+    ultimo = Date.now();
+    set(ref(db, percorso), T.codificaTratto(S.trTratto)).catch(() => {});
+  };
+  const punto = (e) => {
+    const b = $c.getBoundingClientRect();
+    return [((e.clientX - b.left) / b.width) * 1000, ((e.clientY - b.top) / b.height) * 1000];
+  };
+  const ancora = () => S.room?.tr?.chiave === chiave && T.statoGiro(S.room.tr.giro, ora()).chi === S.user.uid && S.trTrattoFatto !== chiave;
+  $c.onpointerdown = (e) => {
+    if (!ancora() || S.trTratto) return;
+    e.preventDefault();
+    $c.setPointerCapture?.(e.pointerId);
+    S.trTratto = [punto(e)];
+    disegnaTavola();
+  };
+  $c.onpointermove = (e) => {
+    if (!S.trTratto || !ancora()) return;
+    e.preventDefault();
+    S.trTratto.push(punto(e));
+    disegnaTavola();
+    salva(false);
+  };
+  const fine = () => {
+    if (!S.trTratto) return;
+    salva(true);
+    S.disegno = { ...S.disegno, [S.user.uid]: T.codificaTratto(S.trTratto) };
+    S.trTratto = null;
+    S.trTrattoFatto = chiave;
+    render();
+  };
+  $c.onpointerup = fine;
+  $c.onpointercancel = fine;
+}
+
+// A fine giro il capo rivela la domanda vera o il soggetto del disegno.
+async function svelaGiro(st) {
+  st.svela = true;
+  const t = S.room.tr;
+  const f = (await get(ref(db, `secret/${S.roomId}/${S.room.round}/fiducia/${t.giorno}`))).val();
+  const testo = f?.tipo === 'domanda' ? f.vera : f?.soggetto;
+  if (testo && S.room.tr?.chiave === t.chiave) await update(roomRef(), { 'tr/giro/svela': testo });
 }
 
 async function avviaGiro() {
@@ -1915,7 +2046,9 @@ function aggiornaGiro() {
   if (S.room?.status !== 'playing' || t?.fase !== 'tavola' || !t.giro?.inizio) return;
   const g = T.statoGiro(t.giro, ora());
   const st = (aggiornaGiro.st ??= {});
-  if (st.chiave !== t.chiave) Object.assign(st, { chiave: t.chiave, idx: null, s: null, finito: g.finito });
+  if (st.chiave !== t.chiave) Object.assign(st, { chiave: t.chiave, idx: null, s: null, finito: g.finito, svela: false });
+  if (g.finito && sonoHost() && t.giro.tipo && t.giro.tipo !== 'parola' && !t.giro.svela && !st.svela) svelaGiro(st);
+  if (S.trTratto && g.chi !== S.user.uid) document.getElementById('disegno')?.onpointerup?.();
   if (g.finito) {
     if (!st.finito) { st.finito = true; if (sonoHost()) parla('Fine del giro. Ora discutete e votate.'); SEGNALI.fine(); render(); }
     return;
@@ -1984,8 +2117,11 @@ function vistaRisultatoTr() {
       cielo: `🏁 Finale: tutti al ${G.EMOJI_CIELO}, si chiude`,
     }[e.tipo];
   }).filter(Boolean);
-  const premiVinti = Object.values(res.premiVinti ?? {}).map((p) => `${T.PREMI[p.premio]?.emoji ?? ''} Giorno ${p.g}: ${esc(nomeDi(p.uid))} ha vinto ${T.PREMI[p.premio]?.nome ?? p.premio}${PR.TIPI[p.tipo] ? ` (${PR.TIPI[p.tipo].emoji} ${PR.TIPI[p.tipo].nome})` : ''}`);
-  const parole = Object.entries(res.parole ?? {}).map(([g, p]) => `Giorno ${g}: 🗝️ <strong>${esc(p.parola)}</strong> (${esc(p.categoria)})`);
+  const premiVinti = Object.values(res.premiVinti ?? {}).map((p) => `${T.PREMI[p.premio]?.emoji ?? ''} Giorno ${p.g}: qualcuno ha vinto ${T.PREMI[p.premio]?.nome ?? p.premio}${PR.TIPI[p.tipo] ? ` (${PR.TIPI[p.tipo].emoji} ${PR.TIPI[p.tipo].nome})` : ''}`);
+  const parole = Object.entries(res.fiducia ?? res.parole ?? {}).map(([g, f]) => (f.tipo === 'domanda'
+    ? `Giorno ${g}: ❓ <strong>${esc(f.vera)}</strong> (ai Traditori: ${esc(f.finta)})`
+    : f.tipo === 'disegno' ? `Giorno ${g}: ✏️ si disegnava <strong>${esc(f.soggetto)}</strong>`
+      : `Giorno ${g}: 🗝️ <strong>${esc(f.parola)}</strong> (${esc(f.categoria)})`));
   return `
     <div class="titolo-riga"><h2>${esc(r.name)}</h2><span class="muted">😈 Traditori</span></div>
     <div class="banner ${res.vincitore}">Vincono i ${res.vincitore === G.CATTIVI ? 'Traditori' : 'Fedeli'}!</div>
@@ -1993,7 +2129,7 @@ function vistaRisultatoTr() {
     <section class="panel"><ul class="list">${righe}</ul></section>
     <details class="panel" open><summary>📜 Com'è andata</summary><ul class="fatti">${racconto.map((x) => `<li>${x}</li>`).join('')}</ul></details>
     <details class="panel" open><summary>🎁 Premi delle prove</summary>${premiVinti.length ? `<ul class="fatti">${premiVinti.map((x) => `<li>${x}</li>`).join('')}</ul>` : '<p class="muted">Nessuno ha vinto premi.</p>'}</details>
-    ${parole.length ? `<details class="panel"><summary>🗝️ Le parole segrete</summary><ul class="fatti">${parole.map((x) => `<li>${x}</li>`).join('')}</ul></details>` : ''}
+    ${parole.length ? `<details class="panel"><summary>🗝️ Le prove di fiducia</summary><ul class="fatti">${parole.map((x) => `<li>${x}</li>`).join('')}</ul></details>` : ''}
     <details class="panel"><summary>📊 Come sono arrivati i punti</summary><ul class="list">${Object.keys(res.ruoli ?? {}).map((u) => `<li><span>${esc(nomeDi(u))}</span>
       <span class="muted" style="text-align:right">${Object.values(res.punti?.[u]?.voci ?? {}).map((v) => `${esc(v.m)} ${conSegno(v.p)}`).join('<br>') || 'nessun punto'}</span></li>`).join('')}</ul></details>
     ${sonoHost()
@@ -2129,11 +2265,11 @@ function mostraRegole() {
     <h2>😈 Modalità Traditori (da ${T.MIN} a ${T.MAX} giocatori)</h2>
     <p>Il capo stanza la attiva in lobby. Da ${T.MIN_TRADITORI} a ${T.MAX_TRADITORI} ${pillTr(T.TRADITORE, 'Traditori')}, estratti a caso: quanti siano lo sanno solo loro, e si conoscono tra loro; tutti gli altri sono ${pillTr(T.FEDELE, 'Fedeli')}.</p>
     <ul class="fatti">
-      <li><strong>Prova di fiducia</strong>, ogni giorno: i Fedeli ricevono una parola segreta nuova, i Traditori solo la categoria. L'app chiama ognuno a voce e dà 10 secondi per dire una parola collegata; poi si discute e si vota. Solo il primo giorno si può votare ${G.EMOJI_CIELO} Nessuno.</li>
+      <li><strong>Prova di fiducia</strong>, ogni giorno prima del voto, a rotazione. 🗝️ <em>Parola segreta</em>: i Fedeli hanno una parola, i Traditori solo la categoria; ognuno dice una parola collegata. ❓ <em>Domanda sfasata</em>: i Traditori ricevono una domanda diversa; ognuno risponde con un numero, poi si scopre la domanda vera. ✏️ <em>Disegno a pezzi</em>: ognuno aggiunge un tratto allo stesso disegno, ma i Traditori non sanno cosa si disegna. L'app chiama ognuno a voce e dà 10 secondi a testa; poi si discute e si vota. Solo il primo giorno si può votare ${G.EMOJI_CIELO} Nessuno.</li>
       <li><strong>Tavola rotonda</strong>: si espelle il più votato, che rivela il ruolo. Parità: ballottaggio tra i pari, poi sorte. I voti diventano pubblici.</li>
       <li><strong>Notte</strong>: i Traditori scelgono chi uccidere; i Fedeli dicono chi sospettano (al mattino si vede il conteggio anonimo).</li>
       <li><strong>Prova</strong>: un minigioco sul telefono. Chi vince riceve in segreto un premio estratto a caso (tutti lo scoprono a fine partita): ${T.PREMI.scudo.emoji} Scudo (${T.PREMI.scudo.spiega}), ${T.PREMI.pugnale.emoji} Pugnale (${T.PREMI.pugnale.spiega}) o ${T.PREMI.busta.emoji} Busta (${T.PREMI.busta.spiega}).</li>
-      <li><strong>Monete</strong>: si parte con ${T.MONETE_INIZIALI} 🪙. Nelle prove il 2°, 3° e 4° ne guadagnano ${T.MONETE_PIAZZA.slice(1).join(', ')}; all'asta silenziosa si puntano in segreto e chi offre di più paga e prende il premio. A fine partita 1 punto ogni ${T.PUNTI.monete} monete avanzate.</li>
+      <li><strong>Monete</strong>: alla prima partita nella stanza si parte con ${T.MONETE_INIZIALI} 🪙, poi si riparte con quelle avanzate. Nelle prove il 2°, 3° e 4° ne guadagnano ${T.MONETE_PIAZZA.slice(1).join(', ')}; all'asta silenziosa si puntano in segreto e chi offre di più paga e prende il premio. Le monete avanzate non danno punti ma restano per la partita dopo.</li>
       <li><strong>Finale</strong> a ${T.SOGLIA_FINALE}: prima ognuno sceglie se finire. Se tutti scelgono ${G.EMOJI_CIELO} Finiamo qui la partita finisce; se anche uno solo vuole continuare viene detto a tutti, si vota ed esce il più votato senza rivelarne il ruolo, poi si sceglie di nuovo. Con 2 rimasti si chiude.</li>
       <li>Vincono i Fedeli se espellono tutti i Traditori; vincono i Traditori se alla fine ne resta almeno uno.</li>
       <li>Chi viene eliminato diventa 👻 fantasma: niente più voti, ma scommette su chi verrà espulso.</li>

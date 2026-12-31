@@ -285,3 +285,7 @@ details.altro button.link { text-decoration: none; }
 .giro.tocca-a-te { background: #3a2c0c; outline: 3px solid var(--accent); }
 .giro-chi { font-size: 2rem; font-weight: 800; margin: 4px 0; }
 .giro-sec { font-size: 4rem; font-weight: 800; line-height: 1; font-variant-numeric: tabular-nums; color: var(--accent); margin: 8px 0; }
+.disegno { display: block; width: 100%; max-width: 420px; aspect-ratio: 1; margin: 12px auto 4px; border-radius: var(--radius); background: #fdfaf3; touch-action: none; }
+.disegno.attiva { outline: 4px solid var(--accent); cursor: crosshair; }
+.legenda { display: flex; flex-wrap: wrap; gap: 6px 12px; justify-content: center; font-size: .85rem; }
+.legenda i { display: inline-block; width: 12px; height: 12px; border-radius: 50%; margin-right: 4px; vertical-align: -1px; border: 1px solid #0004; }

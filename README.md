@@ -76,7 +76,7 @@ Limite noto: le regole del Realtime Database non sanno contare i figli di un nod
 ## Modalità Traditori (da 7 a 16 giocatori, solo online)
 
 Il capo stanza la attiva con lo switch in lobby, che compare solo da 7 giocatori. Fedeli contro 1–3 Traditori (numero segreto):
-ogni giorno una prova di fiducia (parola segreta nuova, giro guidato dall'app a voce con 10 s a testa) e tavola rotonda (☁️ Nessuno solo il primo giorno),
+ogni giorno una prova di fiducia a rotazione (parola segreta, domanda sfasata, disegno a pezzi; giro guidato dall'app a voce con 10 s a testa) e tavola rotonda (☁️ Nessuno solo il primo giorno),
 poi notte (omicidio e sondaggio dei sospetti), mattina, prova sul telefono (premio a caso tra scudo, pugnale e busta, rivelato a fine partita);
 a 4 giocatori il finale: prima tutti scelgono se finire, se anche uno vuole continuare si vota un'espulsione e si risceglie.
 
