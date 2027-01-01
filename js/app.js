@@ -2105,10 +2105,8 @@ const tipoGiro = (giro) => T.FIDUCIA[giro?.tipo] ?? T.FIDUCIA.parola;
 function vistaGiro(g) {
   const t = S.room.tr;
   const tipo = tipoGiro(t.giro);
-  const nomi = g.ordine.filter((u) => vivo(u) || g.partito).map((u) => esc(nomeDi(u)));
-  if (!g.partito) {
-    return `<section class="panel"><p class="ordine">${nomi.join(' → ')}</p></section>`;
-  }
+  // l'ordine resta segreto: nessuno sa quando verrà chiamato
+  if (!g.partito) return `<div class="vuoto"><span class="vuoto-emoji">${tipo.emoji}</span>${tipo.nome}</div>`;
   if (g.attesa) return `<div class="giro"><div class="giro-chi">Pronti…</div></div>${tavolaDisegno(t)}`;
   const io = g.chi === S.user.uid;
   const disegno = t.giro.tipo === 'disegno';
@@ -2117,7 +2115,7 @@ function vistaGiro(g) {
       <div class="muted">Tocca a</div>
       <div class="giro-chi">${io ? 'TE!' : esc(nomeDi(g.chi))}</div>
       <div class="giro-sec" id="giro-sec">${g.secondi}</div>${azione}
-      <div class="muted piccolo">${g.prossimo ? `Poi: ${esc(nomeDi(g.prossimo))}` : 'Ultimo: poi si discute'} · ${g.idx + 1} di ${g.ordine.length}</div>
+      <div class="muted piccolo">${g.idx + 1} di ${g.ordine.length}</div>
     </div>${tavolaDisegno(t)}`;
 }
 
