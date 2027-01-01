@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Sgamo!</title>
-<meta name="claude:search" content="Gioco di riflessi 1 contro 1 online, in italiano, per telefono e computer. Due piastrelle di maiolica hanno sempre un solo disegno in comune: chi lo tocca per primo fa punto. Si gioca in due con un codice stanza, oppure da soli contro il computer. Gioco di colpo d'occhio, trova il simbolo uguale, su fondo blu cobalto.">
+<meta name="claude:search" content="Due minigiochi 1 contro 1 online, in italiano, per telefono e computer. Colpo d'occhio: due piastrelle di maiolica hanno un solo disegno in comune e chi lo tocca per primo fa punto. Memory: a turno si girano due carte cercando le coppie uguali. Si gioca in due con un codice stanza, oppure da soli contro il computer. Gioco di riflessi e di memoria, su fondo blu cobalto.">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#1a3fb0">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' rx='20' fill='%231a3fb0'/%3E%3Cellipse cx='50' cy='50' rx='32' ry='25' fill='%23ffd62e'/%3E%3C/svg%3E">
@@ -53,6 +53,12 @@ input{width:100%;height:50px;border:0;border-radius:12px;background:#fff;color:v
 .seg button[aria-pressed=true]{background:#fff;color:var(--ink)}
 #hmsg{color:#ffe37a}#hmsg:empty{display:none}
 
+#games{display:flex;gap:10px}
+#games button{flex:1;background:var(--deep);color:#fff;font:400 19px/1.1 "Titan One",Nunito,sans-serif;min-height:56px;padding:8px}
+#games button[aria-pressed=true]{background:#fff;color:var(--ink)}
+#hero .one svg{position:absolute;inset:16%;width:68%;height:68%}
+#home p{min-height:4.4em}#home #hmsg{min-height:0}
+
 /* attesa */
 #wait{display:grid;align-content:center;justify-items:center;text-align:center;gap:18px}
 #wcode{font-size:clamp(46px,15vw,72px);letter-spacing:6px;background:var(--tile);color:var(--ink);padding:16px 20px 12px 26px;border-radius:20px;box-shadow:inset 0 0 0 5px #fffdf5,inset 0 0 0 8px #2f5bd6,0 6px 0 var(--deep);user-select:all}
@@ -72,6 +78,17 @@ input{width:100%;height:50px;border:0;border-radius:12px;background:#fff;color:v
 #board{--s:min(100vw - 32px,(100dvh - 158px)/2);flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;position:relative}
 #board>.tile{width:var(--s);flex:none}
 @media(min-aspect-ratio:1/1){#board{flex-direction:row;gap:24px;--s:min((100vw - 60px)/2,100dvh - 150px)}}
+/* memory: nessuna animazione, cambia solo la carta toccata */
+#mem{--g:8px;--z:min((100vw - 32px - 3*var(--g))/4,(100dvh - 150px - (var(--n) - 1)*var(--g))/var(--n));display:grid;gap:var(--g);grid-template-columns:repeat(4,var(--z));grid-auto-rows:var(--z)}
+@media(min-aspect-ratio:1/1){#mem{--z:min((100vw - 32px - (var(--n) - 1)*var(--g))/var(--n),(100dvh - 150px - 3*var(--g))/4,150px);grid-template-columns:repeat(var(--n),var(--z))}}
+#mem button{min-height:0;padding:0;border-radius:14%;background:#3f6fe6;box-shadow:inset 0 0 0 3px #fff,inset 0 0 0 9px #2450c4}
+#mem button::before{content:"";display:block;width:30%;height:30%;margin:auto;border-radius:30%;background:#fff;transform:rotate(45deg)}
+#mem button.up{background:var(--tile);box-shadow:inset 0 0 0 3px #2f5bd6}
+#mem button.t0{background:#ffe680;box-shadow:inset 0 0 0 4px var(--me)}
+#mem button.t1{background:#ffc3b5;box-shadow:inset 0 0 0 4px var(--foe)}
+#mem button:is(.up,.t0,.t1)::before{display:none}
+#mem :is(img,svg){display:block;width:84%;height:84%;margin:auto;pointer-events:none}
+.pl.on{box-shadow:0 0 0 3px #fff}
 #say{flex:none;text-align:center;min-height:30px;font-weight:800;font-size:18px;margin:0}
 #over{position:absolute;inset:0;display:grid;place-content:center;justify-items:center;text-align:center;gap:14px;z-index:2}
 #over.full{background:rgba(18,41,122,.95);border-radius:20px;padding:16px}
@@ -85,10 +102,11 @@ input{width:100%;height:50px;border:0;border-radius:12px;background:#fff;color:v
 <main id="home" class="scr">
   <h1>Sgamo!</h1>
   <div id="hero" aria-hidden="true"></div>
-  <p>Due piastrelle hanno sempre un solo disegno in comune. Toccalo prima dell'altro e fai punto.</p>
+  <div id="games" role="group" aria-label="Scegli il gioco"><button data-k="occhio">Colpo d'occhio</button><button data-k="memory">Memory</button></div>
+  <p id="rule"></p>
   <div class="panel">
     <div><label for="name">Il tuo nome</label><input id="name" maxlength="14" autocomplete="nickname" placeholder="Come ti chiami?"></div>
-    <div class="seg" id="to"><span class="lab">Si vince a</span><button data-v="5">5</button><button data-v="10">10</button><button data-v="15">15</button></div>
+    <div class="seg" id="to"><span class="lab" id="tolab"></span><button></button><button></button><button></button></div>
     <button class="go" id="create">Crea una partita</button>
     <div class="row"><input id="code" maxlength="5" aria-label="Codice della partita" placeholder="Codice" autocomplete="off" autocapitalize="characters" spellcheck="false"><button class="alt" id="join">Entra</button></div>
     <p id="hmsg" role="status"></p>
@@ -114,7 +132,7 @@ input{width:100%;height:50px;border:0;border-radius:12px;background:#fff;color:v
     <button class="low" id="quit" aria-label="Esci dalla partita">✕</button>
     <div class="pl" id="pf"><span class="nm"></span><span class="big">0</span><i></i></div>
   </div>
-  <div id="board"><div class="tile" id="A"></div><div class="tile" id="B"></div><div id="over" hidden></div></div>
+  <div id="board"><div class="tile" id="A"></div><div class="tile" id="B"></div><div id="mem" hidden></div><div id="over" hidden></div></div>
   <p id="say" role="status"></p>
 </main>
 
@@ -202,6 +220,9 @@ SYM.forEach((_,i)=>{const im=new Image;im.onload=()=>{const k=document.createEle
   im.src='data:image/svg+xml,'+encodeURIComponent(svg(i).replace('<svg ','<svg xmlns="http://www.w3.org/2000/svg" width="260" height="260" '))});
 const veil=f=>{for(const x of['A','B'])$(x).style.setProperty('--v',f)}; // velo unico sopra i disegni sbagliati
 
+// memory: n coppie mescolate, uguali sui due telefoni
+function pairs(seed,n){const g=rng(seed),a=shuf(SYM.map((_,i)=>i),g).slice(0,n);return shuf([...a,...a],g)}
+
 /* ---------- suoni ---------- */
 let ac;
 const wake=()=>{try{ac??=new AudioContext;ac.resume()}catch{}};
@@ -256,7 +277,22 @@ function netBot(sec,onMsg,onLink){
   let n=1,last='',t,dead=false;const st={o:'g',id:'bot',nm:'Computer',rdy:0,cl:null};
   const out=()=>{if(!dead)onMsg({...st,n:n++,t:0})};
   const iv=setInterval(out,1000);setTimeout(()=>{onLink(true);out()},0);
+  const keep={6.5:.25,3.8:.55,2.3:.85}[sec]||.5;let mem={},seen=-1,mgm=0;
+  function memory(s){                              // ricorda solo una parte delle carte che vede
+    if(s.gm!=mgm){mgm=s.gm;mem={};seen=-1}
+    if(s.mv==seen||s.ph!='play')return;seen=s.mv;clearTimeout(t);
+    const bd=pairs(s.seed,s.to),last=s.up[s.up.length-1];
+    if(last!=null&&Math.random()<keep)mem[last]=1;
+    if(s.tn!=1||s.up.length>1)return;
+    const free=bd.map((_,i)=>i).filter(i=>s.tk[i]=='.'&&!s.up.includes(i)),kn=free.filter(i=>mem[i]),rnd=a=>a[Math.random()*a.length|0];
+    let c;
+    if(s.up.length)c=kn.find(i=>bd[i]==bd[s.up[0]]);
+    else c=kn.find(i=>kn.some(j=>j!=i&&bd[j]==bd[i]));
+    if(c==null){const no=free.filter(i=>!mem[i]);c=rnd(no.length?no:free)}
+    t=setTimeout(()=>{st.cl={gm:s.gm,mv:s.mv,c};out()},700+Math.random()*600);
+  }
   return{send(s){
+    if(s.k=='memory'&&s.ph!='end')return s.ph=='play'?memory(s):clearTimeout(t);
     if(s.ph=='end'&&st.rdy!=s.gm){st.rdy=s.gm;setTimeout(out,300)}
     const k=s.gm+':'+s.r;if(s.ph!='play'){clearTimeout(t);return}
     if(k==last)return;last=k;clearTimeout(t);
@@ -272,7 +308,11 @@ const secs=ms=>(ms/1000).toFixed(2).replace('.',',')+' s';
 const num=x=>Number.isFinite(x)?x:0;
 const LOST=6000;
 let G=null; // partita in corso su questo telefono
-let to=[5,10,15].includes(store('sgTo'))?store('sgTo'):10;
+const GAMES={
+  occhio:{nm:'Colpo d\'occhio',lab:'Si vince a',v:[5,10,15],key:'sgTo',rule:'Due piastrelle hanno sempre un solo disegno in comune. Toccalo prima dell\'altro e fai punto.'},
+  memory:{nm:'Memory',lab:'Coppie',v:[8,10,12],key:'sgPairs',rule:'A turno girate due carte. Se sono uguali la coppia è tua e giochi ancora, altrimenti tocca all\'altro.'}};
+let kind=store('sgKind')=='memory'?'memory':'occhio';
+const goalOf=k=>GAMES[k].v.includes(store(GAMES[k].key))?store(GAMES[k].key):10;
 
 const show=id=>{for(const x of['home','wait','game'])$(x).hidden=x!=id;if(id!='home')scrollTo(0,0)};
 const myName=()=>$('name').value.trim().slice(0,14);
@@ -281,7 +321,7 @@ function start({role,code,bot,keep}){
   if(G)stop();
   const g=G={role,code,bot,peerN:{},seen:0,foe:null,echo:null,rtt:250,link:false,key:'',mine:[],born:Date.now(),
     me:keep?.me||{o:role,id:rid(10),nm:myName()||(role=='h'&&!bot?'Giocatore 1':bot?'Tu':'Giocatore 2'),rdy:0}};
-  if(role=='h')g.S=keep?.S||{g:null,gm:1,r:0,seed:0,ph:'lobby',sc:[0,0],to,w:null,rt:0};
+  if(role=='h')g.S=keep?.S||{g:null,gm:1,r:0,seed:0,ph:'lobby',sc:[0,0],k:kind,to:goalOf(kind),w:null,rt:0};
   if(role=='h'&&keep&&!['lobby','end'].includes(g.S.ph))g.S.ph='pause';
   const onMsg=s=>{if(G==g)hear(s)},onLink=v=>{if(G==g){g.link=v;if(v)send();paint()}};
   g.iv=setInterval(beat,1000);
@@ -336,6 +376,7 @@ function hear(s){
     if(S.ph=='lobby')newGame();
     else if(S.ph=='pause'&&back)go('count');
     else if(S.ph=='pause')go('count');
+    else if(S.ph=='play'&&S.k=='memory'){const q=s.cl;if(q&&q.gm==S.gm&&q.mv===S.mv&&S.tn==1)flip(q.c)}
     else if(S.ph=='play'){const q=s.cl;if(q&&q.gm==S.gm&&q.r==S.r&&Number.isFinite(q.rt)&&q.rt>=0)g.pend!=null&&g.pend<q.rt?award(0,g.pend):award(1,q.rt)}
     else if(S.ph=='end')rematch();
   }else if(s.g&&s.g!=g.me.id&&Date.now()-g.born>2500){stop();return home('Questa partita ha già due giocatori.')}
@@ -347,21 +388,44 @@ function beat(){
   send();paint();
 }
 // solo chi ospita decide le fasi
-function newGame(){Object.assign(G.S,{gm:G.S.gm+(G.S.ph=='end'?1:0),r:-1,seed:Math.random()*2**31|0,sc:[0,0],w:null});go('count')}
+function newGame(){Object.assign(G.S,{gm:G.S.gm+(G.S.ph=='end'?1:0),r:-1,seed:Math.random()*2**31|0,sc:[0,0],w:null});if(G.S.k=='memory')Object.assign(G.S,{tn:1-G.S.gm%2,up:[],mv:0,tk:'.'.repeat(G.S.to*2)});go('count')}
 function rematch(){if(G.me.rdy==G.S.gm&&G.foe?.rdy==G.S.gm)newGame()}
 function go(ph){
   const g=G,S=g.S;clearTimeout(g.tm);clearTimeout(g.pt);g.pend=null;S.ph=ph;
+  const M=S.k=='memory';
+  if(M&&ph=='count'&&S.up.length>1)settle();       // pausa arrivata a carte ancora scoperte
+  if(M&&ph=='play'){if(!S.tk.includes('.'))return go('end');send();return paint()}
   if(ph=='count')g.tm=setTimeout(()=>go('play'),3000);
   if(ph=='play'){S.r++;S.w=null;g.tm=setTimeout(()=>award(null,0),60000)}
   if(ph=='won')g.tm=setTimeout(()=>go(Math.max(...S.sc)>=S.to?'end':'play'),1700);
   send();paint();
 }
+function flip(c){
+  const S=G.S;if(S.ph!='play'||!Number.isInteger(c)||S.tk[c]!='.'||S.up.length>1||S.up.includes(c))return;
+  S.up=[...S.up,c];S.mv++;
+  if(S.up.length>1){const b=pairs(S.seed,S.to);G.tm=setTimeout(()=>{settle();go('play')},b[S.up[0]]==b[c]?700:1500)}
+  send();paint();
+}
+function settle(){
+  const S=G.S,[a,c]=S.up,b=pairs(S.seed,S.to);
+  if(b[a]==b[c]){S.tk=[...S.tk].map((x,i)=>i==a||i==c?S.tn:x).join('');S.sc[S.tn]++}else S.tn=1-S.tn;
+  S.up=[];S.mv++;
+}
+function pick(ev){
+  const b=ev.target.closest('button'),g=G,V=g&&(g.S||g.foe);if(!b||V?.k!='memory'||V.ph!='play'||lost())return;
+  const c=+b.dataset.i,me=g.role=='h'?0:1;
+  if(V.tn!=me||V.up.length>1||V.tk[c]!='.'||V.up.includes(c)||g.opt?.mv===V.mv)return;
+  buzz(15);
+  if(g.role=='h')return flip(c);
+  g.opt={gm:V.gm,mv:V.mv,c};g.me.cl=g.opt;send();paint(); // si gira subito, chi ospita conferma
+}
+$('mem').onclick=pick;
 function award(w,rt){const S=G.S;if(S.ph!='play')return;S.w=w;S.rt=rt;if(w!=null)S.sc[w]++;go('won')}
 
 function tap(ev){
   const b=ev.target.closest?.('.sy'),g=G;if(!b||!g||!b.closest('#board'))return;
   ev.preventDefault();
-  const V=g.S||g.foe;if(V?.ph!='play'||g.done||performance.now()<(g.lock||0))return;
+  const V=g.S||g.foe;if(V?.ph!='play'||V.k=='memory'||g.done||performance.now()<(g.lock||0))return;
   const rt=Math.round(performance.now()-g.t0);
   if(+b.dataset.s!=g.pr.same){
     g.lock=performance.now()+1200;const el=b.closest('.tile');
@@ -395,15 +459,19 @@ function paint(){
   const me=h?0:1,sc=Array.isArray(V.sc)?V.sc.map(num):[0,0],goal=num(V.to)||10;
   const pl=(el,n,s)=>{el.children[0].textContent=String(n||'').slice(0,14);el.children[1].textContent=s;el.children[2].style.width=Math.min(100,s/goal*100)+'%'};
   pl($('pm'),g.me.nm,sc[me]);pl($('pf'),g.foe.nm,sc[1-me]);
-  const key=[V.gm,V.r,V.ph,lost()?1:0,V.ph=='end'?[g.me.rdy,g.foe.rdy]:''].join();
+  const M=V.k=='memory';
+  if(M&&(typeof V.tk!='string'||!Array.isArray(V.up)||!GAMES.memory.v.includes(V.to)))return;
+  const act=M&&V.ph=='play';$('pm').classList.toggle('on',act&&V.tn==me);$('pf').classList.toggle('on',act&&V.tn!=me);
+  const key=[V.gm,V.r,V.mv,g.opt?.mv,V.ph,lost()?1:0,V.ph=='end'?[g.me.rdy,g.foe.rdy]:''].join();
   if(key==g.key)return;g.key=key;clearInterval(g.ci);
   const ov=$('over'),say=t=>$('say').textContent=t;
+  $('mem').hidden=!M;$('A').hidden=$('B').hidden=M;
   ov.hidden=true;ov.className='';ov.textContent='';
   const card=(t,q)=>{ov.hidden=false;ov.className='full';const a=document.createElement('h2'),b=document.createElement('p');a.textContent=t;b.textContent=q;ov.append(a,b)};
   if(lost()||V.ph=='pause'){say('');return card('Collegamento perso','Aspetto che l\'altro telefono torni. I punti restano.')}
   if(V.ph=='count'){
     if(V.gm!=g.game){g.game=V.gm;g.mine=[]}
-    $('A').innerHTML=$('B').innerHTML='';say('Pronti…');
+    $('A').innerHTML=$('B').innerHTML=$('mem').innerHTML='';g.dealt='';say('Pronti…');
     let n=3;ov.hidden=false;const d=document.createElement('div');d.id='cnt';d.className='big';ov.append(d);
     const f=()=>{if(n<1)return;d.textContent=n--;SND.tick()};f();g.ci=setInterval(f,1000);
   }
@@ -413,7 +481,8 @@ function paint(){
     for(const x of['A','B'])$(x).classList.remove('no');veil(0);
     clearTimeout(g.lt);g.done=false;g.lock=0;g.t0=performance.now();
   };
-  if(V.ph=='play'){deal();SND.go();say('Trova il disegno in comune')}
+  if(M&&(V.ph=='play'||V.ph=='end'))table(V,me,say);
+  if(V.ph=='play'&&!M){deal();SND.go();say('Trova il disegno in comune')}
   if(V.ph=='won'){
     deal();g.done=true;clearTimeout(g.lt);for(const x of['A','B'])$(x).classList.remove('no');veil(.78);
     const nm=SYM[g.pr.same][0];
@@ -422,9 +491,9 @@ function paint(){
     else{mark('var(--foe)');say(`${nm}. Più veloce l'altro: ${secs(num(V.rt))}`);SND.lose()}
   }
   if(V.ph=='end'){
-    const win=sc[me]>sc[1-me],m=g.mine;say('');
-    card(win?'Hai vinto!':'Hai perso',`${sc[me]} a ${sc[1-me]}.`+(m.length?` Il tuo punto più veloce: ${secs(Math.min(...m))}. Media: ${secs(m.reduce((a,b)=>a+b)/m.length)}.`:''));
-    if(g.ended!=V.gm){g.ended=V.gm;SND.end(win)}
+    const win=sc[me]>sc[1-me],even=sc[me]==sc[1-me],m=g.mine;say('');
+    card(win?'Hai vinto!':even?'Pareggio!':'Hai perso',`${sc[me]} a ${sc[1-me]}.`+(m.length?` Il tuo punto più veloce: ${secs(Math.min(...m))}. Media: ${secs(m.reduce((a,b)=>a+b)/m.length)}.`:''));
+    if(g.ended!=V.gm){g.ended=V.gm;SND.end(win||even)}
     const row=document.createElement('div'),a=document.createElement('button'),b=document.createElement('button');row.className='row';
     a.className='go';b.className='low';b.style.background='#2347bd';b.textContent='Esci';b.onclick=()=>{stop(1);home()};
     const wait=g.me.rdy==V.gm;a.disabled=wait;a.textContent=wait?'Aspetto l\'altro…':g.foe.rdy==V.gm&&!g.bot?'Accetta la rivincita':'Rivincita';
@@ -432,12 +501,48 @@ function paint(){
   }
 }
 
+// tavolo del memory: i pulsanti si creano una volta, poi cambia solo chi deve
+function table(V,me,say){
+  const g=G,el=$('mem'),bd=pairs(num(V.seed)|0,V.to),k='m'+V.gm;
+  if(g.dealt!=k||!el.children.length){
+    g.dealt=k;g.was=[];el.style.setProperty('--n',V.to/2);
+    el.innerHTML=bd.map((_,i)=>`<button data-i="${i}"></button>`).join('');
+  }
+  const up=g.opt?.gm==V.gm&&g.opt.mv===V.mv&&V.ph=='play'?[...V.up,g.opt.c]:V.up;
+  let turned=false;
+  bd.forEach((s,i)=>{
+    const t=V.tk[i],st=t=='0'||t=='1'?(+t==me?'t0':'t1'):up.includes(i)?'up':'';
+    if(g.was[i]===st)return;
+    const b=el.children[i];b.className=st;
+    if(!st)b.innerHTML='';else if(!b.firstChild)b.innerHTML=SPR[s]?`<img alt="" src="${SPR[s].src}">`:svg(s);
+    b.setAttribute('aria-label',`Carta ${i+1}, `+(st?SYM[s][0]:'coperta'));
+    if(st=='up')turned=true;g.was[i]=st;
+  });
+  if(V.ph!='play')return;
+  const mine=V.tn==me,who=String(g.foe.nm||'').slice(0,14)||'l\'altro';
+  if(up.length>1){
+    const ok=bd[up[0]]==bd[up[1]];
+    say(ok?`${SYM[bd[up[0]]][0]}! Coppia ${mine?'tua':'di '+who}`:'Non sono uguali');
+    if(turned)ok?(mine?SND.win:SND.lose)():beep(300,0,.15);
+  }else{if(turned)beep(520,0,.07);say(mine?(up.length?'Trova la carta uguale':'Tocca a te'):`Tocca a ${who}`)}
+}
+
 /* ---------- comandi ---------- */
-{const q=pair(77,3);for(const x of[q.top,q.low]){const d=document.createElement('div');d.className='tile';draw(d,x,'div');d.querySelector(`[data-s="${q.same}"]`).classList.add('hit');d.style.setProperty('--c','#ffb800');$('hero').append(d)}}
+function hero(){
+  const h=$('hero');h.innerHTML='';
+  if(kind=='memory')for(let i=0;i<2;i++){const d=document.createElement('div');d.className='tile one';d.innerHTML=svg(8);h.append(d)}
+  else{const q=pair(77,3);for(const x of[q.top,q.low]){const d=document.createElement('div');d.className='tile';draw(d,x,'div');d.querySelector(`[data-s="${q.same}"]`).classList.add('hit');d.style.setProperty('--c','#ffb800');h.append(d)}}
+}
+function pickKind(){
+  const k=GAMES[kind];hero();$('rule').textContent=k.rule;$('tolab').textContent=k.lab;
+  document.querySelectorAll('#games button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.k==kind));
+  document.querySelectorAll('#to button').forEach((b,i)=>{b.dataset.v=b.textContent=k.v[i];b.setAttribute('aria-pressed',k.v[i]==goalOf(kind))});
+}
+pickKind();
+$('games').onclick=ev=>{const k=ev.target.dataset.k;if(k){kind=k;store('sgKind',k);pickKind()}};
 $('name').value=store('sgName')||'';
 $('name').oninput=()=>store('sgName',myName());
-const seg=()=>document.querySelectorAll('#to button').forEach(b=>b.setAttribute('aria-pressed',+b.dataset.v==to));seg();
-$('to').onclick=ev=>{const v=+ev.target.dataset.v;if(v){to=v;store('sgTo',v);seg()}};
+$('to').onclick=ev=>{const v=+ev.target.dataset.v;if(v){store(GAMES[kind].key,v);pickKind()}};
 $('create').onclick=()=>start({role:'h',code:rid(5)});
 const enter=()=>{const k=$('code').value.trim().toUpperCase();if(!/^[A-Z0-9]{5}$/.test(k))return $('hmsg').textContent='Il codice ha 5 lettere o numeri.';$('hmsg').textContent='';start({role:'g',code:k})};
 $('join').onclick=enter;$('code').onkeydown=ev=>{if(ev.key=='Enter')enter()};
@@ -445,7 +550,7 @@ $('bots').onclick=ev=>{const v=+ev.target.dataset.v;if(v)start({role:'h',bot:v})
 $('quit').onclick=$('wquit').onclick=()=>{stop(1);home()};
 $('share').onclick=async()=>{
   const inC=!!window.claude?.use,url=location.href.split('#')[0]+'#'+G.code,b=$('share');
-  if(!inC&&navigator.share){try{await navigator.share({title:'Sgamo!',text:'Ti sfido a Sgamo! Codice: '+G.code,url});return}catch(x){if(x.name=='AbortError')return}}
+  if(!inC&&navigator.share){try{await navigator.share({title:'Sgamo!',text:`Ti sfido a ${GAMES[G.S.k].nm} su Sgamo! Codice: ${G.code}`,url});return}catch(x){if(x.name=='AbortError')return}}
   try{await navigator.clipboard.writeText(inC?G.code:url);b.textContent='Copiato'}catch{b.textContent=inC?'Copia il codice qui sopra':'Usa il codice qui sopra'}
 };
 $('board').addEventListener('pointerdown',tap);
