@@ -73,6 +73,13 @@ Scelta consapevole: senza backend il capo stanza "fa da server", quindi con gli 
 
 Limite noto: le regole del Realtime Database non sanno contare i figli di un nodo, quindi il massimo di 9 giocatori per stanza è controllato dall'app e non dalle regole.
 
+## Interfaccia
+
+- **Una fase, uno schermo**: in alto i passi del giro (Carta → Discuti → Vota → Risultato, o Tavola → Notte → Mattina → Prova ai Traditori), una riga gialla che dice cosa fare adesso, al centro il contenuto e in fondo il bottone dell'azione, sempre visibile senza scorrere.
+- **Cartello guida**: a ogni fase nuova compare un cartello a tutto schermo con cosa fare (una volta per fase, anche ricaricando); il **?** in alto lo riapre.
+- **Menu ☰** in alto a destra: giocatori (il capo stanza li toglie da qui), classifica della stanza, ruoli in gioco, regole, telefoni collegati senza internet, esci e chiudi la stanza. Fuori dalle stanze: nome, collega Google, classifiche, stanza senza internet, gestione stanze del boss, esci dall'account.
+- **Scelte dal basso**: voti, sospetti, vittime e scommesse si aprono in un foglio dal basso con i nomi in griglia e il cielo staccato; crea stanza e dettagli di fine partita usano lo stesso foglio.
+
 ## Modalità Traditori (da 7 a 16 giocatori, solo online)
 
 Il capo stanza la attiva con lo switch in lobby, che compare solo da 7 giocatori. Fedeli contro 1–3 Traditori (numero segreto):
