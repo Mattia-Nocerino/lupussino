@@ -28,7 +28,6 @@ if (new URLSearchParams(location.search).has('emulatori')) {
 
 const $app = document.getElementById('app');
 const $titolo = document.getElementById('titolo');
-const $aiuto = document.getElementById('aiuto');
 const $toast = document.getElementById('toast');
 
 // Stato locale della pagina. La verità sta nel Realtime Database: qui teniamo solo l'ultima copia ricevuta.
@@ -585,7 +584,6 @@ function dopoRender() {
   aggiornaMenu();
   aggiornaFoglio();
   const g = guidaCorrente();
-  $aiuto.hidden = !g;
   if (g) mostraGuida(g);
 }
 
@@ -602,7 +600,7 @@ function schermo({ passi = '', timer = '', titolo = '', destra = '', sotto = '',
   return `<section class="schermo ${classe}">
     ${passi}${timer}
     ${titolo ? `<div class="fase-testa"><div class="titolo-riga"><h2>${titolo}</h2>${destra ? `<span class="muted">${destra}</span>` : ''}</div>
-      ${sotto ? `<p class="cosa-fare">${sotto}</p>` : ''}</div>` : ''}
+      ${sotto ? `<p class="muted piccolo sotto">${sotto}</p>` : ''}</div>` : ''}
     <div class="fase-corpo">${corpo}</div>
     ${azioni ? `<div class="azioni">${azioni}</div>` : ''}
   </section>`;
@@ -784,102 +782,48 @@ function mostraGuida(g, forza = false) {
   $g.innerHTML = `<div class="guida-scheda">
       <div class="guida-emoji">${g.emoji}</div>
       <h2>${g.titolo}</h2>
-      ${g.testo?.length ? g.testo.map((r) => `<p class="guida-testo">${r}</p>`).join('') : ''}
-      ${g.righe?.length ? `<ol class="guida-passi">${g.righe.map((r) => `<li>${r}</li>`).join('')}</ol>` : ''}
-      ${g.nota ? `<p class="muted piccolo">${g.nota}</p>` : ''}
-      <button class="primary full" data-guida-ok>${g.bottone ?? 'Ho capito'}</button></div>`;
-  $g.addEventListener('click', (e) => { if (e.target.closest('[data-guida-ok]') || e.target === $g) $g.remove(); });
+      ${g.riga ? `<p class="guida-testo">${g.riga}</p>` : ''}</div>`;
+  $g.addEventListener('click', () => $g.remove());
   document.body.append($g);
+  setTimeout(() => $g.remove(), g.riga ? 2600 : 1600);
 }
 
 function guidaCorrente() {
   if (S.off || !S.user || !S.room) return null;
   const r = S.room;
-  if (r.status === 'lobby') {
-    const trOn = traditoriScelti();
-    return {
-      chiave: `lobby:${S.roomId}`, emoji: '🐺', titolo: `Sei in ${esc(r.name)}`,
-      righe: sonoHost()
-        ? ['Aspetta che entrino tutti: li vedi in questa schermata.', trOn ? 'Modalità Traditori attiva.' : `Si gioca da ${G.MIN_GIOCATORI} a ${G.MAX_GIOCATORI}${T.puoGiocare(Object.keys(r.players).length) ? ` (o fino a ${T.MAX} ai Traditori)` : ''}.`, 'Quando ci siete tutti premi <strong>Avvia</strong>.']
-        : ['Aspetta che entrino tutti.', `${esc(r.players[r.hostUid]?.nome ?? 'Il capo stanza')} avvia la partita quando siete pronti.`],
-      nota: 'Regole, ruoli, giocatori e classifica sono nel menu ☰ in alto a destra.',
-    };
-  }
   if (r.status !== 'playing' || !r.inGioco?.[S.user.uid]) return null;
-  if (!r.tr) {
-    const m = minutiTimer(r);
-    return {
-      chiave: `carta:${S.roomId}:${r.round}`, emoji: '🂠', titolo: `Partita ${r.round}: si gioca!`,
-      righe: [
-        'Tocca la carta e guarda il tuo ruolo <strong>senza farlo vedere</strong>.',
-        'Discutete a voce: i buoni cercano gli assassini, i cattivi bluffano.',
-        `Premi <strong>Vota</strong> e scegli chi è l'assassino, o ${G.EMOJI_CIELO} Cielo se pensi che non ce ne siano.`,
-      ],
-      nota: m ? `Avete ${m} minuti: allo scadere chi non ha votato vota il cielo.` : 'Il voto si chiude quando hanno votato tutti.',
-    };
-  }
+  if (!r.tr) return { chiave: `carta:${S.roomId}:${r.round}`, emoji: '🂠', titolo: `Partita ${r.round}` };
   return guidaTr();
 }
 
 function guidaTr() {
-  const r = S.room;
-  const t = r.tr;
+  const t = S.room.tr;
   const io = S.user.uid;
-  const fantasma = !vivo(io);
-  const traditore = S.mano?.ruolo === T.TRADITORE;
   const k = `tr:${S.roomId}:${t.chiave}`;
   const chiDi = (u) => `<strong>${esc(nomeDi(u))}</strong>`;
   const a = t.annuncio;
   if (t.fase === 'tavola') {
     const giro = t.giro ? T.statoGiro(t.giro, ora()) : null;
-    const tipo = tipoGiro(t.giro);
-    if (giro && giro.finito) {
-      return { chiave: `${k}:voto`, emoji: '🗣️', titolo: 'Ora discutete e votate', righe: [
-        t.giro.tipo === 'domanda' ? 'Chi ha detto un numero strano?' : t.giro.tipo === 'disegno' ? 'Chi ha fatto un tratto che non c\'entra?' : 'Chi ha detto una parola sospetta?',
-        fantasma ? 'Sei un fantasma: scommetti su chi verrà espulso.' : 'Premi <strong>Vota</strong> e scegli chi espellere. Puoi cambiare finché la fase è aperta.',
-        'Chi esce rivela il suo ruolo.'] };
-    }
+    if (giro?.finito) return { chiave: `${k}:voto`, emoji: '🗳️', titolo: 'Si vota' };
     if (giro?.partito) return null; // il giro è in corso: nessun cartello sopra chi sta parlando
-    const primo = t.giorno === 1;
-    return {
-      chiave: k, emoji: primo ? '😈' : tipo.emoji, titolo: primo ? 'Traditori: si comincia!' : `Giorno ${t.giorno}: ${tipo.nome}`,
-      righe: [
-        ...(primo ? ['Tocca la carta in alto: scopri se sei <strong>Fedele</strong> o <strong>Traditore</strong>. Non farla vedere!'] : []),
-        SPIEGA_GIRO[t.giro?.tipo ?? 'parola'],
-        'L\'app chiama un nome alla volta: <strong>10 secondi</strong> a testa.',
-        'Poi si discute e si vota chi espellere.',
-      ],
-      nota: sonoHost() ? 'Sei il capo stanza: quando siete pronti premi <strong>Inizia il giro</strong> e alza il volume.' : '',
-    };
+    const tipo = tipoGiro(t.giro);
+    return { chiave: k, emoji: tipo.emoji, titolo: `Giorno ${t.giorno}: ${tipo.nome}` };
   }
-  if (t.fase === 'ballottaggio') {
-    return { chiave: k, emoji: '⚖️', titolo: 'Ballottaggio', righe: [`Parità: si rivota solo tra ${Object.keys(t.candidati ?? {}).map(chiDi).join(' e ')}.`, 'Se è ancora pari decide la sorte.'] };
-  }
-  if (t.fase === 'notte') {
-    if (fantasma) return { chiave: k, emoji: '🌙', titolo: `Notte ${t.giorno}`, righe: ['I Traditori scelgono la vittima, i Fedeli dicono chi sospettano.', 'Tu sei un fantasma: aspetta il mattino.'] };
-    return traditore
-      ? { chiave: k, emoji: '😈', titolo: `Notte ${t.giorno}: si uccide`, classe: 'notte', righe: ['Scegli con gli altri Traditori chi uccidere: vedi le loro scelte in diretta.', 'Vince la vittima più scelta; con la parità decide la sorte.', 'Fai finta di niente: anche i Fedeli stanno toccando il telefono.'] }
-      : { chiave: k, emoji: '🌙', titolo: `Notte ${t.giorno}`, classe: 'notte', righe: ['Scegli chi pensi che sia un Traditore. È segreto: domattina si vede solo il conteggio.', `Se indovini prendi +${T.PUNTI.sospettoGiusto}.`, 'Tutti toccano il telefono, così nessuno si tradisce.'] };
-  }
+  if (t.fase === 'ballottaggio') return { chiave: k, emoji: '⚖️', titolo: 'Ballottaggio' };
+  if (t.fase === 'notte') return { chiave: k, emoji: '🌙', titolo: `Notte ${t.giorno}`, classe: 'notte' };
   if (t.fase === 'mattina') {
-    const testo = { ucciso: [`☠️`, `Stanotte è stato ucciso ${a?.uid ? chiDi(a.uid) : 'qualcuno'}`], salvo: ['🛡️', 'Stanotte non è morto nessuno'], 'nessuno-notte': ['🌅', 'Stanotte non è successo niente'] }[a?.tipo] ?? ['🌅', `Giorno ${t.giorno}`];
-    return { chiave: k, emoji: testo[0], titolo: testo[1], testo: [a?.uid === io ? 'Eri tu: ora sei un fantasma 👻. Non parlare dei ruoli!' : 'Guardate il conteggio dei sospetti: chi è il più sospettato?', 'Poi c\'è la prova: un minigioco sul telefono.'] };
+    const [e, titolo] = { ucciso: ['☠️', a?.uid === io ? 'Sei stato ucciso' : `Ucciso ${a?.uid ? chiDi(a.uid) : ''}`], salvo: ['🛡️', 'Nessun morto'], 'nessuno-notte': ['🌅', 'Nessun morto'] }[a?.tipo] ?? ['🌅', `Giorno ${t.giorno}`];
+    return { chiave: k, emoji: e, titolo };
   }
-  if (t.fase === 'prova') {
-    return { chiave: k, emoji: '🎯', titolo: `La prova: ${PR.TIPI[t.prova?.tipo]?.nome ?? 'minigioco'}`, righe: fantasma ? ['I vivi giocano un minigioco sul telefono. Tu guarda.']
-      : ['Un minigioco sul telefono, tutti insieme.', 'Chi vince riceve <strong>in segreto</strong> un premio a sorpresa (scudo, pugnale o busta).', 'Leggi le istruzioni e tocca per iniziare.'] };
-  }
+  if (t.fase === 'prova') return { chiave: k, emoji: PR.TIPI[t.prova?.tipo]?.emoji ?? '🎯', titolo: PR.TIPI[t.prova?.tipo]?.nome ?? 'Prova' };
   if (t.fase === 'esito') {
-    const e = { espulso: ['🚪', `${chiDi(a?.uid)} è stato espulso`, `Era ${pillTr(a?.ruolo, a?.ruolo ?? '')}`], nessuno: [G.EMOJI_CIELO, 'Oggi nessuno viene espulso', ''], finale: ['🚪', `${chiDi(a?.uid)} è stato espulso`, 'Il ruolo resta segreto fino alla fine.'] }[a?.tipo];
-    if (!e) return null;
-    return { chiave: k, emoji: e[0], titolo: e[1], testo: [e[2], '<span class="muted">I voti di tutti sono sullo schermo.</span>'].filter(Boolean) };
+    if (a?.tipo === 'espulso') return { chiave: k, emoji: '🚪', titolo: `Espulso ${chiDi(a.uid)}`, riga: pillTr(a.ruolo, a.ruolo) };
+    if (a?.tipo === 'finale') return { chiave: k, emoji: '🚪', titolo: `Espulso ${chiDi(a.uid)}` };
+    if (a?.tipo === 'nessuno') return { chiave: k, emoji: G.EMOJI_CIELO, titolo: 'Nessun espulso' };
+    return null;
   }
-  if (t.fase === 'finale') {
-    return { chiave: k, emoji: '🏁', titolo: `Finale: siete in ${viviUids().length}`, righe: [`Se <strong>tutti</strong> scelgono ${G.EMOJI_CIELO} Finiamo qui, la partita finisce.`, 'Se anche uno solo vuole continuare, lo si dice a tutti e si vota chi espellere.', 'Vincono i Traditori se ne resta almeno uno.'] };
-  }
-  if (t.fase === 'finaleVoto') {
-    return { chiave: k, emoji: '🗳️', titolo: 'Si vota chi espellere', righe: [a?.chi ? `${a.chi.map(chiDi).join(', ')} ${a.chi.length > 1 ? 'vogliono' : 'vuole'} continuare.` : 'Qualcuno vuole continuare.', 'Esce il più votato, senza rivelare il ruolo.', 'Poi si sceglie di nuovo se finire.'] };
-  }
+  if (t.fase === 'finale') return { chiave: k, emoji: '🏁', titolo: 'Finale' };
+  if (t.fase === 'finaleVoto') return { chiave: k, emoji: '🗳️', titolo: 'Si vota' };
   return null;
 }
 
@@ -923,7 +867,6 @@ function vistaClassifica() {
     </section>`;
   return schermo({
     titolo: '🏆 Classifiche',
-    sotto: 'Gli ospiti non entrano in classifica: per comparire entra con Google.',
     corpo: `
     ${blocco('⭐ Più punti', 'Punti totali: 10 a chi vince, più bonus e malus personali', c.punti ?? [], (s) => `${s.punti} <small>in ${s.giocate} partite</small>`)}
     ${blocco('🥇 Miglior giocatore', 'Partite vinte', c.migliore, (s) => `${s.vinte} <small>(${s.percVinte}% di ${s.giocate})</small>`)}
@@ -940,8 +883,7 @@ function vistaHome() {
   const offline = !navigator.onLine;
   return schermo({
     titolo: `Ciao, ${esc(S.nome || 'giocatore')} 👋`,
-    sotto: offline ? '📴 Sei senza campo: le stanze online torneranno con internet. Puoi creare una stanza senza internet.'
-      : 'Entra nella stanza dei tuoi amici, oppure creane una.',
+    sotto: offline ? '📴 Senza campo' : '',
     corpo: `<h3>Stanze aperte</h3><section class="panel" id="lista-stanze">${listaStanze()}</section>
       ${S.user?.isAnonymous && !S.user.locale ? '<p class="discreto"><button class="link" data-action="collega">🔗 Sei ospite: collega Google per entrare in classifica</button></p>' : ''}`,
     azioni: '<button class="primary full grande" data-action="crea-apri">＋ Crea stanza</button>',
@@ -954,22 +896,21 @@ function vistaLobby() {
   const n = uids.length;
   const trOn = traditoriScelti();
   const ok = trOn || G.puoIniziare(n);
-  const perche = n < G.MIN_GIOCATORI ? `Servono almeno ${G.MIN_GIOCATORI} giocatori: ne mancano ${G.MIN_GIOCATORI - n}.`
-    : `La partita classica arriva a ${G.MAX_GIOCATORI} giocatori: con più gente si gioca solo a Traditori.`;
+  const perche = n < G.MIN_GIOCATORI ? `Ne mancano ${G.MIN_GIOCATORI - n}` : `Classica: massimo ${G.MAX_GIOCATORI}`;
   const capo = esc(r.players[r.hostUid]?.nome ?? 'il capo stanza');
   const chips = uids.map((u) => `<span class="chip ${online(u) ? '' : 'spento'} ${u === S.user.uid ? 'io' : ''}">${u === r.hostUid ? '👑 ' : ''}${esc(r.players[u].nome)}</span>`).join('');
   return schermo({
     titolo: 'Sala d\'attesa',
     destra: `👥 ${n}`,
-    sotto: sonoHost() ? (ok ? 'Ci siete tutti? Premi <strong>Avvia</strong>.' : perche) : `Aspetta: ${capo} avvia la partita quando ci siete tutti.`,
+    sotto: sonoHost() && !ok ? perche : '',
     corpo: `<section class="panel"><div class="chips">${chips}</div>
-        <p class="muted piccolo">${trOn ? `😈 Traditori: da ${T.MIN_TRADITORI} a ${T.MAX_TRADITORI}, nessuno sa quanti` : `🃏 ${n + G.CARTE_EXTRA} carte: una a testa, ${G.CARTE_EXTRA} scartate`}</p></section>
+        </section>
       ${sceltaTraditori(n)}
       ${sceltaTimer(r)}
       ${bottoneTelefoni()}`,
     azioni: sonoHost()
       ? `<button class="primary full grande" data-action="avvia" ${ok ? '' : 'disabled'}>${trOn ? '😈 Avvia i Traditori' : '▶️ Avvia partita'}</button>`
-      : '<div class="attesa"><span class="puntini"></span> In attesa del capo stanza</div>',
+      : `<div class="attesa"><span class="puntini"></span> Aspetta ${capo}</div>`,
   });
 }
 
@@ -980,8 +921,7 @@ const PASSI_CLASSICA = ['🂠 Carta', '🗣️ Discuti', '🗳️ Vota', '🏆 R
 function vistaFuoriPartita(testo) {
   return schermo({
     titolo: 'Partita in corso',
-    sotto: testo,
-    corpo: '<div class="vuoto"><span class="vuoto-emoji">⏳</span>Entrerai dalla prossima partita.</div>',
+    corpo: '<div class="vuoto"><span class="vuoto-emoji">⏳</span>Entri dalla prossima</div>',
     azioni: '<button class="full" data-action="esci">🚪 Esci dalla stanza</button>',
   });
 }
@@ -993,12 +933,11 @@ function vistaPartita() {
   const carta = !m
     ? '<div class="carta coperta">Distribuzione carte…</div>'
     : S.coperta
-      ? `<div class="carta coperta" data-action="gira"><div class="carta-dorso">🂠</div><div>${cartaVista() ? 'Tocca per rivedere la tua carta' : '<strong>Tocca per vedere la tua carta</strong>'}</div></div>`
+      ? `<div class="carta coperta" data-action="gira"><div class="carta-dorso">🂠</div><div>${cartaVista() ? '' : '<strong>Tocca</strong>'}</div></div>`
       : `<div class="carta scoperta ${m.squadra}" data-action="gira">
           <div class="ruolo">${pillola(m.ruolo, m.ruolo, 'grande')}</div>
           <div class="squadra">${m.squadra}</div>
           ${m.evidenza ? `<div class="evidenza">${esc(m.evidenza)}</div>` : ''}<div>${esc(m.info)}</div>
-          <p class="muted" style="margin-top:12px">Tocca per coprire</p>
         </div>`;
 
   const uids = Object.keys(r.inGioco ?? {});
@@ -1006,20 +945,15 @@ function vistaPartita() {
   const chiuso = votoChiuso();
   const vista = cartaVista();
   const passo = !vista && !S.mioVoto ? 0 : S.mioVoto ? 2 : 1;
-  const sotto = chiuso ? `⏰ <strong>Tempo scaduto.</strong> ${S.mioVoto ? `Hai votato <strong>${esc(nomeDi(S.mioVoto))}</strong>.` : 'Non hai votato: vale come cielo.'}`
-    : passo === 0 ? 'Tocca la carta e guarda il tuo ruolo <strong>senza farlo vedere</strong>.'
-      : passo === 1 ? 'Discutete a voce: chi è l\'assassino? Quando hai deciso premi <strong>Vota</strong>.'
-        : `Hai votato <strong>${esc(nomeDi(S.mioVoto))}</strong>. Puoi cambiare idea finché il voto è aperto.`;
-  const stato = votanti === uids.length && !chiuso ? '<span class="ok">Hanno votato tutti: pochi secondi per cambiare idea…</span>' : `🗳️ ${votanti} su ${uids.length} hanno votato`;
-  const azioni = chiuso ? '<p class="muted piccolo">In attesa del risultato…</p>'
-    : S.mioVoto ? `<button class="full" data-action="cambia-voto">✏️ Cambia voto</button>`
+  const stato = chiuso ? '⏰ Tempo scaduto' : votanti === uids.length ? '<span class="ok">Tutti hanno votato…</span>' : `🗳️ ${votanti}/${uids.length}`;
+  const azioni = chiuso ? ''
+    : S.mioVoto ? `<button class="full" data-action="cambia-voto">✅ ${esc(nomeDi(S.mioVoto))} · cambia</button>`
       : '<button class="primary full grande" data-action="vota-apri">🗳️ Vota</button>';
 
   return schermo({
     passi: barraPassi(PASSI_CLASSICA, passo),
     timer: barraTimer(r.fineVoto, r.durataVoto),
     titolo: `Partita ${r.round}`,
-    sotto,
     corpo: carta,
     azioni: `<p class="muted piccolo stato">${stato}</p>${azioni}`,
   });
@@ -1032,9 +966,8 @@ function foglioVoto() {
   const uids = Object.keys(r.inGioco).filter((u) => u !== S.user.uid);
   const b = (u, testo) => `<button data-action="scegli" data-uid="${esc(u)}" class="${S.scelta === u ? 'scelto' : ''}">${testo}</button>`;
   return `<h2>Chi è l'assassino?</h2>
-    <p class="muted piccolo">Contano solo i voti dei buoni. Non puoi votare te stesso.</p>
     <div class="voti">${uids.map((u) => b(u, esc(r.inGioco[u]))).join('')}</div>
-    <div class="voti-cielo">${b(G.CIELO, `${G.EMOJI_CIELO} Cielo: nessun assassino`)}</div>
+    <div class="voti-cielo">${b(G.CIELO, `${G.EMOJI_CIELO} Cielo`)}</div>
     <button class="primary full grande" data-action="conferma" ${S.scelta ? '' : 'disabled'}>${S.scelta ? `Vota ${esc(nomeDi(S.scelta))}` : 'Tocca un nome'}</button>`;
 }
 
@@ -1047,7 +980,7 @@ function vistaRisultato() {
     corpo: tabellaRisultato(res, nomeDi),
     azioni: `<div class="riga-bottoni"><button data-action="dettagli">📊 Punti</button><button data-action="menu-classifica">🏆 Classifica</button></div>
       ${sonoHost() ? '<button class="primary full grande" data-action="nuova">🔄 Nuova partita</button>'
-    : '<div class="attesa"><span class="puntini"></span> Il capo stanza avvia la prossima</div>'}`,
+    : '<div class="attesa"><span class="puntini"></span> Aspetta il capo stanza</div>'}`,
   });
 }
 
@@ -1320,7 +1253,6 @@ function vistaOffline() {
     return schermo({
       titolo: 'Chi gioca?',
       destra: `👥 ${n}/${G.MAX_GIOCATORI}`,
-      sotto: 'Un solo telefono che passa di mano, senza internet. Aggiungi i giocatori e distribuisci le carte.',
       corpo: `<section class="panel">
           ${n ? `<div class="chips">${dentro.map((u) => `<button class="chip" data-action="off-togli" data-uid="${esc(u)}" title="Togli">${esc(o.giocatori[u])}${o.ospiti[u] ? ' · ospite' : ''} ✕</button>`).join('')}</div>`
     : '<p class="muted">Nessuno ancora.</p>'}
@@ -1328,7 +1260,7 @@ function vistaOffline() {
         </section>
         ${conosciuti.length ? `<h3>Amici già visti</h3><section class="chips">${conosciuti.map(([id, nm]) =>
     `<button class="chip" data-action="off-aggiungi" data-uid="${esc(id)}" data-nome="${esc(nm)}">+ ${esc(nm)}</button>`).join('')}</section>` : ''}
-        <p class="muted piccolo">Gli amici già visti online finiscono in classifica quando la partita viene caricata; i nomi nuovi contano come ospiti.</p>`,
+`,
       azioni: `<button class="primary full grande" data-action="off-via" ${G.puoIniziare(n) ? '' : 'disabled'}>🂠 Distribuisci ${n + G.CARTE_EXTRA > G.CARTE_EXTRA ? `${n + G.CARTE_EXTRA} carte` : 'le carte'}</button>
         ${G.puoIniziare(n) ? '' : `<p class="muted piccolo stato">Servono da ${G.MIN_GIOCATORI} a ${G.MAX_GIOCATORI} giocatori.</p>`}`,
     });
@@ -1340,7 +1272,6 @@ function vistaOffline() {
     return schermo({
       passi: barraPassi(PASSI, 0),
       titolo: `Carte: ${o.indice + 1} di ${o.ordine.length}`,
-      sotto: o.mostra ? 'Guarda la tua carta e ricordala. Poi copri e passa il telefono.' : `Dai il telefono a <strong>${esc(nome(u))}</strong>.`,
       corpo: o.mostra ? carta(u) : passa(u),
       azioni: o.mostra
         ? `<button class="primary full grande" data-action="off-passa">${ultimo ? 'Fatto: copri e si discute' : `Fatto: copri e passa a ${esc(nome(o.ordine[o.indice + 1]))}`}</button>`
@@ -1362,9 +1293,8 @@ function vistaOffline() {
     return schermo({
       passi: barraPassi(PASSI, 1),
       titolo: '🗣️ Discutete',
-      sotto: 'Tutti hanno visto la carta. Accusate, difendetevi, bluffate. Quando siete pronti si vota passando il telefono.',
       corpo: `<div class="vuoto"><span class="vuoto-emoji">🗣️</span>Primo a votare: <strong>${esc(nome(o.ordine[0]))}</strong></div>
-        <h3>Qualcuno ha dimenticato la carta?</h3>
+        <h3>👁 Rivedi la carta</h3>
         <section class="chips">${o.ordine.map((u) => `<button class="chip" data-action="off-sbircia" data-uid="${esc(u)}">👁 ${esc(nome(u))}</button>`).join('')}</section>`,
       azioni: '<button class="primary full grande" data-action="off-vota">🗳️ Inizia il voto</button>',
     });
@@ -1376,21 +1306,19 @@ function vistaOffline() {
       return schermo({
         passi: barraPassi(PASSI, 2),
         titolo: '🗳️ Hanno votato tutti',
-        sotto: 'Qualcuno vuole cambiare voto? Altrimenti scoprite il risultato.',
         corpo: `<section class="chips">${o.ordine.map((x) => `<button class="chip" data-action="off-ricambia" data-uid="${esc(x)}">✏️ ${esc(nome(x))}</button>`).join('')}</section>`,
         azioni: '<button class="primary full grande" data-action="off-risultato">🏆 Mostra il risultato</button>',
       });
     }
     if (!o.mostra) {
-      return schermo({ passi: barraPassi(PASSI, 2), titolo: `Voto: ${o.indice + 1} di ${o.ordine.length}`, sotto: `Dai il telefono a <strong>${esc(nome(u))}</strong>.`, corpo: passa(u), azioni: bottonePassa(u, 'off-eccomi', 'voglio votare') });
+      return schermo({ passi: barraPassi(PASSI, 2), titolo: `Voto: ${o.indice + 1} di ${o.ordine.length}`, corpo: passa(u), azioni: bottonePassa(u, 'off-eccomi', 'voglio votare') });
     }
     const bottone = (b, testo) => `<button data-action="off-scegli" data-uid="${esc(b)}" class="${o.scelta === b ? 'scelto' : ''}">${testo}</button>`;
     return schermo({
       passi: barraPassi(PASSI, 2),
       titolo: `Vota, ${esc(nome(u))}`,
-      sotto: 'Chi è l\'assassino? Dopo la conferma lo schermo si copre.',
       corpo: `<div class="voti">${o.ordine.filter((b) => b !== u).map((b) => bottone(b, esc(nome(b)))).join('')}</div>
-        <div class="voti-cielo">${bottone(G.CIELO, `${G.EMOJI_CIELO} Cielo: nessun assassino`)}</div>`,
+        <div class="voti-cielo">${bottone(G.CIELO, `${G.EMOJI_CIELO} Cielo`)}</div>`,
       azioni: `<button class="primary full grande" data-action="off-conferma" ${o.scelta ? '' : 'disabled'}>${o.scelta ? `Conferma: ${esc(nome(o.scelta))}` : 'Tocca un nome'}</button>`,
     });
   }
@@ -2051,7 +1979,7 @@ function cartaTr() {
   const oggi = f?.g === t.giorno && !t.finale;
   if (S.coperta) {
     return `<div class="carta coperta mini" data-action="gira"><span class="carta-dorso">🂠</span>
-      <span>${cartaVista() ? 'La tua carta' : '<strong>Tocca per vedere il tuo ruolo</strong>'}${oggi && t.fase === 'tavola' ? ` <span class="tag">${T.FIDUCIA[f.tipo].emoji} c'è ${f.tipo === 'domanda' ? 'la domanda' : f.tipo === 'disegno' ? 'cosa disegnare' : 'la parola'} di oggi</span>` : ''}</span></div>`;
+      <span>${cartaVista() ? 'Carta' : '<strong>Tocca</strong>'}${oggi && t.fase === 'tavola' ? ` <span class="tag">${T.FIDUCIA[f.tipo].emoji}</span>` : ''}</span></div>`;
   }
   const premi = m.premi ?? {};
   const buste = Object.values(premi.buste ?? {});
@@ -2066,8 +1994,7 @@ function cartaTr() {
       <div class="ruolo"><span class="pill ${m.squadra} grande">${T.EMOJI[m.ruolo]} ${m.ruolo}</span></div>
       ${parola}<div>${esc(m.info)}</div>
       <div class="muted">🪙 ${m.monete ?? 0} monete</div>
-      ${oggetti.length ? `<ul class="premi">${oggetti.map((o) => `<li>${o}</li>`).join('')}</ul>` : ''}
-      <p class="muted piccolo" style="margin-top:10px">Tocca per coprire</p></div>`;
+      ${oggetti.length ? `<ul class="premi">${oggetti.map((o) => `<li>${o}</li>`).join('')}</ul>` : ''}</div>`;
 }
 
 // Voti, sospetti, vittime e scommesse: un bottone in fondo apre la scelta dal basso.
@@ -2115,8 +2042,8 @@ function vistaTraditori() {
   };
   const prossima = () => (t.finale || vivi.length <= T.SOGLIA_FINALE ? '🏁 Al finale' : t.fase === 'esito' ? '🌙 Cala la notte' : '🎯 Alla prova');
   const avanti = () => (sonoHost() ? `<button class="primary full grande" data-action="tr-avanti">${prossima()}</button>`
-    : '<div class="attesa"><span class="puntini"></span> Quando siete pronti il capo stanza va avanti</div>');
-  const fantasmaAspetta = '<p class="muted piccolo stato">👻 Sei un fantasma: guarda come va a finire.</p>';
+    : '<div class="attesa"><span class="puntini"></span> Aspetta il capo stanza</div>');
+  const fantasmaAspetta = '<p class="muted piccolo stato">👻</p>';
   let corpo = '';
   let sotto = '';
   let azioni = '';
@@ -2124,21 +2051,15 @@ function vistaTraditori() {
   if (t.fase === 'tavola' || t.fase === 'ballottaggio') {
     const candidati = t.fase === 'ballottaggio' ? Object.keys(t.candidati ?? {}).filter((u) => vivo(u)) : vivi;
     const giro = t.fase === 'tavola' && t.giro ? T.statoGiro(t.giro, ora()) : null;
-    const nota = t.cielo ? `<p class="muted piccolo">Oggi si può scegliere anche ${G.EMOJI_CIELO} Nessuno: se è il più votato non esce nessuno.</p>` : '';
     if (giro && !giro.finito) {
-      const tipo = tipoGiro(t.giro);
-      sotto = giro.partito ? 'Quando tocca a te hai <strong>10 secondi</strong>. Gli altri ascoltano.'
-        : `${tipo.emoji} Prova di fiducia: <strong>${tipo.nome}</strong>. Guarda la tua carta, poi ${sonoHost() ? 'premi <strong>Inizia il giro</strong>' : 'il capo stanza avvia il giro'}.`;
       corpo = `${annuncioTr(t.annuncio)}${vistaGiro(giro)}`;
-      if (!giro.partito) azioni = sonoHost() ? '<button class="primary full grande" data-action="tr-giro">🎙️ Inizia il giro</button><p class="muted piccolo stato">Alza il volume: il tuo telefono chiama i nomi.</p>'
-        : '<div class="attesa"><span class="puntini"></span> Il capo stanza avvia il giro</div>';
+      if (!giro.partito) azioni = sonoHost() ? '<button class="primary full grande" data-action="tr-giro">🎙️ Inizia il giro</button>'
+        : '<div class="attesa"><span class="puntini"></span> Aspetta il capo stanza</div>';
       return paginaTr(corpo, { vivi, fantasma, titolo: titoli[t.fase], sotto, azioni });
     }
     const pugnale = S.mano?.premi?.pugnale && !fantasma
-      ? `<label class="check"><input type="checkbox" data-change="tr-pugnale" ${S.trPugnale ? 'checked' : ''}> 🗡️ Usa il pugnale: il mio voto vale doppio (e tutti lo vedranno)</label>` : '';
-    sotto = t.fase === 'ballottaggio' ? 'Parità: si rivota solo tra i più votati.'
-      : fantasma ? `Sei un fantasma: scommetti su chi verrà espulso (+${T.PUNTI.scommessa} se indovini).` : 'Discutete a voce, poi vota chi espellere. Chi esce rivela il ruolo.';
-    corpo = `${t.giro && t.fase === 'tavola' ? dopoGiro(t.giro) : annuncioTr(t.annuncio)}${nota}`;
+      ? `<label class="check"><input type="checkbox" data-change="tr-pugnale" ${S.trPugnale ? 'checked' : ''}> 🗡️ Pugnale: voto doppio</label>` : '';
+    corpo = t.giro && t.fase === 'tavola' ? dopoGiro(t.giro) : annuncioTr(t.annuncio);
     azioni = fantasma
       ? sceltaTr({ domanda: 'Chi verrà espulso?', apri: '🎲 Scommetti', opzioni: candidati.map((u) => [u, nomeDi(u)]), bottone: 'Scommetti' })
       : sceltaTr({
@@ -2150,38 +2071,29 @@ function vistaTraditori() {
       });
   } else if (t.fase === 'notte') {
     if (fantasma) {
-      sotto = 'È notte. Tu sei un fantasma: aspetta il mattino.';
-      corpo = '<div class="vuoto"><span class="vuoto-emoji">🌙</span>I Traditori scelgono la vittima, i Fedeli dicono chi sospettano.</div>';
+      corpo = '<div class="vuoto"><span class="vuoto-emoji">🌙</span></div>';
     } else if (S.mano?.ruolo === T.TRADITORE) {
       const compagni = Object.values(S.mano.compagni ?? {});
       const vittime = vivi.filter((u) => u !== io && !compagni.includes(u));
       const scelte = Object.entries(S.trNotte ?? {}).filter(([u]) => u !== io && vivo(u));
-      sotto = '😈 Scegli con gli altri Traditori chi uccidere. Vince la più scelta, con la parità decide la sorte.';
-      corpo = scelte.length ? `<section class="panel"><p class="muted piccolo">Le scelte dei tuoi compagni</p><ul class="list">${scelte.map(([u, b]) => `<li><span>${esc(nomeDi(u))}</span><span>➜ ${esc(nomeDi(b))}</span></li>`).join('')}</ul></section>`
-        : '<div class="vuoto"><span class="vuoto-emoji">🔪</span>I tuoi compagni non hanno ancora scelto.</div>';
+      corpo = scelte.length ? `<section class="panel"><p class="muted piccolo">😈 Compagni</p><ul class="list">${scelte.map(([u, b]) => `<li><span>${esc(nomeDi(u))}</span><span>➜ ${esc(nomeDi(b))}</span></li>`).join('')}</ul></section>`
+        : '<div class="vuoto"><span class="vuoto-emoji">🔪</span></div>';
       azioni = sceltaTr({ domanda: 'Chi uccidete?', apri: '🔪 Scegli la vittima', opzioni: vittime.map((u) => [u, nomeDi(u)]), bottone: 'Conferma' });
     } else {
-      sotto = `Chi pensi che sia un Traditore? È segreto: domattina si vede solo il conteggio (+${T.PUNTI.sospettoGiusto} se indovini).`;
-      corpo = '<div class="vuoto"><span class="vuoto-emoji">🌙</span>Tutti toccano il telefono, così nessuno si tradisce.</div>';
+      corpo = '<div class="vuoto"><span class="vuoto-emoji">🌙</span></div>';
       azioni = sceltaTr({ domanda: 'Chi sospetti?', apri: '🕵️ Di\' chi sospetti', opzioni: altri(vivi), bottone: 'Conferma' });
     }
   } else if (t.fase === 'mattina' || t.fase === 'esito') {
-    sotto = t.fase === 'mattina' ? 'Ecco cos\'è successo stanotte. Commentate, poi si va alla prova.' : 'Ecco com\'è andato il voto.';
     corpo = annuncioTr(t.annuncio);
     azioni = avanti();
   } else if (t.fase === 'prova') {
-    sotto = fantasma ? 'I vivi giocano un minigioco sul telefono.' : 'Gioca il minigioco: chi vince riceve in segreto un premio a sorpresa.';
-    corpo = `<p class="muted piccolo centro">In palio: ${Object.values(T.PREMI).map((p) => p.emoji).join(' ')} · ${t.prova.tipo === 'asta' ? 'all\'asta si puntano le monete' : `2°, 3° e 4° guadagnano ${T.MONETE_PIAZZA.slice(1).join(', ')} 🪙`}</p>
-      ${fantasma ? '<div class="vuoto"><span class="vuoto-emoji">👻</span>I vivi stanno giocando.</div>'
-    : fattoOra(io) && S.provaChiave !== t.chiave ? '<div class="vuoto"><span class="vuoto-emoji">✅</span>Hai già giocato: aspetta gli altri.</div>' : '<div id="prova-gioco"></div>'}`;
+    corpo = fantasma ? '<div class="vuoto"><span class="vuoto-emoji">👻</span></div>'
+      : fattoOra(io) && S.provaChiave !== t.chiave ? '<div class="vuoto"><span class="vuoto-emoji">✅</span>Fatto</div>' : '<div id="prova-gioco"></div>';
   } else if (t.fase === 'finale') {
-    sotto = `Siete rimasti in ${vivi.length}. Finite qui? Serve che lo scegliate <strong>tutti</strong>: se resta un Traditore vincono loro.`;
-    corpo = annuncioTr(t.annuncio) || `<div class="vuoto"><span class="vuoto-emoji">🏁</span>Se anche uno solo vuole continuare, si vota chi espellere (senza rivelarne il ruolo) e poi si sceglie di nuovo.</div>`;
+    corpo = annuncioTr(t.annuncio) || '<div class="vuoto"><span class="vuoto-emoji">🏁</span></div>';
     azioni = fantasma ? fantasmaAspetta
-      : `${sceltaTr({ diretta: true, domanda: 'Cosa fai?', opzioni: [[G.CIELO, `${G.EMOJI_CIELO} Finiamo qui`], [T.CONTINUA, '🗳️ Continuiamo']], bottone: 'Conferma' })}
-        <p class="muted piccolo stato">Allo scadere chi non ha scelto vale come ${G.EMOJI_CIELO}.</p>`;
+      : `${sceltaTr({ diretta: true, domanda: 'Cosa fai?', opzioni: [[G.CIELO, `${G.EMOJI_CIELO} Finiamo qui`], [T.CONTINUA, '🗳️ Continuiamo']], bottone: 'Conferma' })}`;
   } else if (t.fase === 'finaleVoto') {
-    sotto = 'Vota chi espellere: esce il più votato e il ruolo resta segreto.';
     corpo = annuncioTr(t.annuncio);
     azioni = fantasma ? fantasmaAspetta : sceltaTr({ domanda: 'Chi espelli?', apri: '🗳️ Vota chi espellere', opzioni: altri(vivi), bottone: 'Vota' });
   }
@@ -2190,20 +2102,11 @@ function vistaTraditori() {
 
 // Il giro: l'app chiama ognuno (a voce dal telefono del capo) e dà 10 secondi a testa.
 const tipoGiro = (giro) => T.FIDUCIA[giro?.tipo] ?? T.FIDUCIA.parola;
-const SPIEGA_GIRO = {
-  parola: 'Guarda la parola sulla tua carta: quando tocca a te di\' ad alta voce una parola collegata. I Traditori sanno solo la categoria.',
-  domanda: 'Leggi la domanda sulla tua carta: quando tocca a te rispondi ad alta voce con un numero. I Traditori hanno una domanda diversa! Alla fine si scopre quella vera.',
-  disegno: 'Guarda sulla carta cosa si disegna: quando tocca a te aggiungi <strong>un tratto</strong> sul tuo telefono, e tutti lo vedono. I Traditori non sanno cosa si disegna.',
-};
-
 function vistaGiro(g) {
   const t = S.room.tr;
   const tipo = tipoGiro(t.giro);
-  const nomi = g.ordine.filter((u) => vivo(u) || g.partito).map((u) => esc(nomeDi(u)));
-  if (!g.partito) {
-    return `<section class="panel"><p>${SPIEGA_GIRO[t.giro.tipo ?? 'parola']}</p>
-      <p class="muted piccolo">Ordine del giro, 10 secondi a testa:</p><p class="ordine">${nomi.join(' → ')}</p></section>`;
-  }
+  // l'ordine resta segreto: nessuno sa quando verrà chiamato
+  if (!g.partito) return `<div class="vuoto"><span class="vuoto-emoji">${tipo.emoji}</span>${tipo.nome}</div>`;
   if (g.attesa) return `<div class="giro"><div class="giro-chi">Pronti…</div></div>${tavolaDisegno(t)}`;
   const io = g.chi === S.user.uid;
   const disegno = t.giro.tipo === 'disegno';
@@ -2212,15 +2115,14 @@ function vistaGiro(g) {
       <div class="muted">Tocca a</div>
       <div class="giro-chi">${io ? 'TE!' : esc(nomeDi(g.chi))}</div>
       <div class="giro-sec" id="giro-sec">${g.secondi}</div>${azione}
-      <div class="muted piccolo">${g.prossimo ? `Poi: ${esc(nomeDi(g.prossimo))}` : 'Ultimo: poi si discute'} · ${g.idx + 1} di ${g.ordine.length}</div>
+      <div class="muted piccolo">${g.idx + 1} di ${g.ordine.length}</div>
     </div>${tavolaDisegno(t)}`;
 }
 
 function dopoGiro(giro) {
   const t = S.room.tr;
-  const tipo = tipoGiro(giro);
   const svela = giro.svela ? `<div class="annuncio">${giro.tipo === 'domanda' ? `❓ La domanda vera era: <strong>${esc(giro.svela)}</strong>` : `✏️ Si disegnava: <strong>${esc(giro.svela)}</strong>`}</div>` : '';
-  return `<p class="muted piccolo">${tipo.emoji} Giro finito: ora discutete e votate.${giro.tipo === 'domanda' ? ' Chi ha detto un numero strano?' : giro.tipo === 'disegno' ? ' Chi ha fatto un tratto che non c\'entra?' : ''}</p>${svela}${tavolaDisegno(t)}`;
+  return `${svela}${tavolaDisegno(t)}`;
 }
 
 // ---------- disegno a pezzi ----------
@@ -2399,7 +2301,7 @@ function paginaTr(corpo, { vivi, fantasma, titolo, sotto = '', azioni = '' }) {
     titolo,
     destra: `🙂 ${vivi.length} · ? 😈`,
     sotto,
-    corpo: `${fantasma ? '<p class="fantasma">👻 Sei stato eliminato: resti come fantasma, senza parlare dei ruoli!</p>' : ''}${cartaTr()}${corpo}`,
+    corpo: `${fantasma ? '<p class="fantasma">👻 Fantasma</p>' : ''}${cartaTr()}${corpo}`,
     azioni: `${scelta ? `<p class="muted piccolo stato" id="tr-stato">${statoTr()}</p>` : ''}${azioni}
       ${sonoHost() && SCELTE_FASE.includes(t.fase) ? '<button class="link piccolo" data-action="tr-chiudi">⏭️ Chiudi ora la fase</button>' : ''}`,
   });
@@ -2419,7 +2321,7 @@ function vistaRisultatoTr() {
       <section class="panel compatto"><ul class="list">${righe}</ul></section>`,
     azioni: `<div class="riga-bottoni"><button data-action="dettagli">📜 Com'è andata</button><button data-action="menu-classifica">🏆 Classifica</button></div>
       ${sonoHost() ? '<button class="primary full grande" data-action="nuova">🔄 Nuova partita</button>'
-    : '<div class="attesa"><span class="puntini"></span> Il capo stanza avvia la prossima</div>'}`,
+    : '<div class="attesa"><span class="puntini"></span> Aspetta il capo stanza</div>'}`,
   });
 }
 
@@ -2606,7 +2508,6 @@ document.addEventListener('click', (e) => {
     'menu-pagina': () => { S.menuPagina = id; aggiornaMenu(); document.querySelector('dialog.menu input')?.focus(); },
     'menu-indietro': () => { S.menuPagina = null; aggiornaMenu(); },
     'menu-classifica': () => { apriMenu(); S.menuPagina = 'classifica'; aggiornaMenu(); },
-    aiuto: () => { const g = guidaCorrente(); if (g) mostraGuida(g, true); },
     'crea-apri': () => apriFoglio('crea'),
     'vota-apri': () => { if (!S.mioVoto) apriFoglio('voto'); },
     scegli: () => { if (S.scelta && S.scelta !== uid) S.cambi++; S.scelta = uid; aggiornaFoglio(); },

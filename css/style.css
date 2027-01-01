@@ -405,3 +405,9 @@ ol.guida-passi li::marker { color: var(--accent); font-weight: 800; }
 .passa { margin: 0; }
 h2 { margin: 0; }
 dialog.mazzo h2 { margin: 16px 0 8px; } dialog.mazzo h2:first-child { margin-top: 0; }
+
+/* Meno parole durante il gioco (2027-01): cartello di fase breve, riga di stato piccola */
+.fase-testa .sotto { margin: 4px 0 0; }
+.guida-scheda { padding: 28px 20px; }
+.guida h2 { margin: 0; }
+.guida-testo { margin: 12px 0 0; }
